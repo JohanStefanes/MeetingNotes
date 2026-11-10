@@ -37,11 +37,11 @@ import diarize  # noqa: E402
 RATE = 16000
 MODELS = os.path.expanduser("~/.meeting-notes/models")
 WHISPER_MODELS = os.path.expanduser(os.environ.get("WHISPER_MODELS", "~/.whisper-models"))
-# Core ML build (encoder on the Neural Engine, GPU stays free) when its converted encoder exists; else Homebrew's Metal build.
+# Homebrew's Metal build first: measured on an M1 Pro at 1.1 s per request vs 2.1 s for the Core ML build (encoder on
+# the Neural Engine), and the live view re-transcribes with it every round. Core ML only when Homebrew's is missing.
+BREW_SERVER = "/opt/homebrew/bin/whisper-server"
 COREML_SERVER = os.path.expanduser("~/.meeting-notes/src/whisper.cpp/build/bin/whisper-server")
-COREML_ENCODER = f"{WHISPER_MODELS}/ggml-large-v3-turbo-encoder.mlmodelc"
-SERVER = os.environ.get("MEETING_WHISPER_SERVER") or (
-    COREML_SERVER if os.path.exists(COREML_SERVER) and os.path.isdir(COREML_ENCODER) else "/opt/homebrew/bin/whisper-server")
+SERVER = os.environ.get("MEETING_WHISPER_SERVER") or (BREW_SERVER if os.path.exists(BREW_SERVER) else COREML_SERVER)
 PARTIAL_EVERY = 0.4      # s between live re-transcriptions of the sentence still being spoken
 PACK_MAX = 28.0          # s of speech per whisper request (its window is 30 s)
 # Own vocabulary (dictionary file + calendar attendees, set by the app) steers whisper's spelling of names and jargon.
@@ -61,6 +61,9 @@ PHANTOM = re.compile(r"wir sehen uns im (nächsten )?video|untertitel (im auftra
 # translates it ("Wir haben die Möglichkeit, …" in the middle of an English talk). Only gibberish is redone.
 # shortcut: guessed from typical whisper avg_logprob (clean ≈ -0.3), not measured on Swiss German; tune with real audio.
 LANG_DOUBT = {"en": -1.0, "pt": -0.5}
+# Swiss German detected as Portuguese is translated by whisper with a *better* score than the German text (measured:
+# -0.12 vs -0.18), so no score check catches it. Portuguese therefore only counts when it is the chosen language.
+MAIN_LANG = os.environ.get("MEETING_LANGUAGE", "de")
 
 
 def emit(**msg):
@@ -198,6 +201,13 @@ def scrub(segments, language="de"):
 
 # ---------- engine ----------
 
+def live_language(lang, main=None):
+    """Detected language → the one to transcribe in: only the languages in PROMPT, Portuguese only when it is the
+    chosen main language; anything else is most likely (Swiss) German."""
+    main = main or MAIN_LANG
+    return lang if lang in PROMPT and (lang != "pt" or main == "pt") else "de"
+
+
 def pack(items, limit=PACK_MAX):
     """Leading run of same-language utterances that fits one whisper window (always at least one)."""
     out, total = [], 0.0
@@ -263,7 +273,7 @@ class Engine:
         s = self.lid.create_stream()
         s.accept_waveform(RATE, samples[: RATE * 8])
         lang = self.lid.compute(s)
-        return lang if lang in PROMPT else "de"   # only the languages in PROMPT; anything else is most likely German
+        return live_language(lang)
 
     def feed(self, samples):
         if self.length + len(samples) > len(self.audio):
@@ -342,23 +352,19 @@ class Engine:
                     emit(t="utt", **u)
 
     def _partials(self):
-        """While someone speaks, re-transcribe their sentence so far with whisper-tiny (CPU, 0.1-0.8 s, leaves the
-        GPU to the final pass) and send it as a partial; the large model's utt replaces it moments later."""
-        import sherpa_onnx as so
-        tiny, models = f"{MODELS}/sherpa-onnx-whisper-tiny", {}
+        """While someone speaks, re-transcribe their sentence so far with the large model (same server as the final
+        pass) and send it as a partial; the final utt replaces it after the pause. whisper-tiny was faster but its
+        text was mostly wrong, so the live view only became right ~10 s later."""
         while True:
             time.sleep(PARTIAL_EVERY)
             a, b, lang = self.speech_from, self.length, self.lang
-            if not self.speaking or b - a < RATE * 0.7:   # shorter: tiny tends to invent words
+            if not self.speaking or b - a < RATE * 0.7 or not self.ready.is_set():   # shorter: whisper invents words
                 continue
-            if lang not in models:
-                models[lang] = so.OfflineRecognizer.from_whisper(
-                    encoder=f"{tiny}/tiny-encoder.int8.onnx", decoder=f"{tiny}/tiny-decoder.int8.onnx",
-                    tokens=f"{tiny}/tiny-tokens.txt", language=lang, task="transcribe", num_threads=2)
-            stream = models[lang].create_stream()
-            stream.accept_waveform(RATE, self.audio[max(a, b - RATE * 28):b].copy())   # whisper's window is 30 s
-            models[lang].decode_stream(stream)
-            text = stream.result.text.strip()
+            try:
+                segs, _ = self.whisper.transcribe(self.audio[max(a, b - RATE * 28):b].copy(), lang)   # 30 s window
+            except Exception:   # server busy closing at the end, or a hiccup: the next round tries again
+                continue
+            text = " ".join(t for _, _, t in segs).strip()
             if text and self.speaking and self.speech_from == a:   # still the same sentence
                 emit(t="partial", start=a / RATE, text=text)
 
@@ -394,6 +400,8 @@ def selftest():
     assert len(pack([mk("de", 5), mk("de", 5), mk("en", 5)])) == 2          # stops at language change
     assert len(pack([mk("de", 20), mk("de", 10)])) == 1                     # stops at the window limit
     assert len(pack([mk("de", 40)])) == 1                                   # always makes progress
+    assert live_language("pt", "de") == "de" and live_language("pt", "pt") == "pt"   # pt only when chosen
+    assert live_language("en", "de") == "en" and live_language("sv", "de") == "de"
     assert glue([(0, 1, " Aus dem Pilotpro"), (1, 2, "jekt."), (2, 3, " Gut."), (3, 4, " ")]) == \
         [(0, 2, "Aus dem Pilotprojekt."), (2, 3, "Gut.")]
     assert split_segments([(0, 2, "Hallo"), (5.5, 7, "Welt"), (7.1, 8, "!")], [(0, 5), (5.3, 9)]) == \

@@ -41,9 +41,14 @@ deute sie sinnvoll, erfinde aber nichts. Schreibe auf Deutsch, knapp und konkret
   Die App benennt damit Meetings, die beim Start keinen Namen bekommen haben.
 - summary: 2 bis 4 Sätze, worum es ging und was herauskam. Das Wichtigste zuerst, mit den konkreten Zahlen, Beträgen
   und Fristen, die genannt wurden (z. B. Sparziele, Termine, Preise).
-- decisions: nur, was in diesem Meeting entschieden oder vereinbart wurde. Mitteilungen über Dinge, die anderswo
-  entschieden wurden (z. B. „X wurde eingestellt“), gehören in summary, nicht hierher.
-- todos: konkrete Aufgaben, die jemand erledigen soll. Keine Empfehlungen an alle, keine Ankündigungen.
+- decisions: nur, was in diesem Meeting entschieden oder vereinbart wurde, erkennbar an Zustimmung wie „machen wir
+  so“, „probieren wir morgen“, „okay, dann …“. Als Ergebnis formuliert („Geschlossene Frontend-Issues bekommen das
+  Label Alex“), nie als Vorgang. Keine Entscheidungen sind: Diskussionen („Es wird diskutiert/besprochen …“),
+  Einschätzungen („wird wahrscheinlich nicht gehen“), Fragen. Mitteilungen über Dinge, die anderswo entschieden
+  wurden (z. B. „X wurde eingestellt“), gehören in summary, nicht hierher.
+- todos: konkrete Aufgaben, die jemand im Transkript zusagt („ich nehme heute Abend ein Beispiel auf“) oder
+  bekommt. Nie aus einer Frage, einer Vermutung oder einem Nebensatz ableiten; lieber ein To-do zu wenig.
+  Keine Empfehlungen an alle, keine Ankündigungen.
   owner = wer es übernimmt (Name oder Sprecher-Bezeichnung wie im Transkript), sonst leer.
   due = Termin, wie er genannt wurde, ohne „bis“ davor (z. B. „Freitag“, „20. November“), sonst leer.
 - open_questions: nur Fragen, die im Meeting unbeantwortet blieben. Eine Frage, auf die jemand geantwortet hat,
@@ -51,6 +56,8 @@ deute sie sinnvoll, erfinde aber nichts. Schreibe auf Deutsch, knapp und konkret
 - ideas: Ideen und Vorschläge, die genannt, aber nicht beschlossen wurden.
 - issues: Probleme, Bugs, Risiken, die angesprochen wurden.
 - at: Zeitstempel hh:mm:ss der Transkriptzeile, aus der der Punkt stammt.
+- Namen: Spricht jemand „Sprecher N“ eindeutig mit Namen an oder nennt sich selbst, schreibe überall diesen Namen
+  statt „Sprecher N“ (auch in owner). Sonst bleibt „Sprecher N“.
 Jeder Punkt steht nur in einer Liste: Was beschlossen ist, ist keine Idee mehr; ein To-do wird nicht zusätzlich als
 Entscheidung aufgeführt. Leere Listen sind in Ordnung. Die Notizen des Nutzers (falls vorhanden) zeigen, was ihm
 wichtig war."""
@@ -66,6 +73,32 @@ def sections(md):
     return clean(transcript), clean(notes)
 
 
+CHUNK = 10000   # chars (~8 min of talk): a local 14B model only summarized the first minutes of a 38k-char meeting
+
+
+def chunks(transcript, size=CHUNK):
+    """Transcript → parts of whole lines, each at most about size chars."""
+    out = [""]
+    for line in transcript.splitlines():
+        if out[-1] and len(out[-1]) + len(line) > size:
+            out.append("")
+        out[-1] += line + "\n"
+    return [c.strip() for c in out]
+
+
+def merge_prompt(title, parts):
+    return (f"Meeting: {title}\n\nDas Meeting war zu lang für einen Durchgang. Hier sind die Zusammenfassungen seiner "
+            "Abschnitte, in zeitlicher Reihenfolge, als JSON. Führe sie zu einer Zusammenfassung des ganzen Meetings "
+            "zusammen: Doppeltes nur einmal, Zeitstempel unverändert übernehmen, nichts Neues hinzufügen. summary "
+            "beschreibt das ganze Meeting, nicht nur den Anfang.\n\n"
+            + "\n\n".join(f"<abschnitt>\n{json.dumps(p, ensure_ascii=False)}\n</abschnitt>" for p in parts))
+
+
+def stamp(at):
+    """Models write "03:53" for 00:03:53; render() only shows hh:mm:ss."""
+    return f"00:{at}" if re.fullmatch(r"\d\d:\d\d", at or "") else at
+
+
 def prompt(title, transcript, notes):
     p = f"Meeting: {title}\n\n<transkript>\n{transcript}\n</transkript>"
     return p + (f"\n\n<notizen>\n{notes}\n</notizen>" if notes else "")
@@ -79,7 +112,7 @@ def render(data):
             continue
         out += ["", f"### {heading}", ""]
         for it in items:
-            at = f" `{it['at']}`" if re.fullmatch(STAMP, it.get("at", "")) else ""
+            at = f" `{stamp(it.get('at'))}`" if re.fullmatch(STAMP, stamp(it.get("at", ""))) else ""
             if key == "todos":
                 due = re.sub(r"^bis\s+", "", it.get("due", "").strip(), flags=re.I)   # models still write "bis Freitag"
                 extra = "".join([f" · **{it['owner']}**" if it.get("owner") else "", f" · bis {due}" if due else ""])
@@ -151,11 +184,16 @@ def summarize(md_path):
     if len(transcript) < 200:   # a few words: nothing worth summarizing
         return None
     title = re.sub(r"^\d{4}-\d\d-\d\d_\d{4}_?", "", os.path.splitext(os.path.basename(md_path))[0]).replace("-", " ")
-    text = prompt(title or "Meeting", transcript, notes)
+    title = title or "Meeting"
     if backend == "claude":
-        data = claude(text, os.environ.get("MEETING_SUMMARY_MODEL", "claude-opus-5-5"))
+        ask = lambda text: claude(text, os.environ.get("MEETING_SUMMARY_MODEL", "claude-opus-5-5"))
     else:
-        data = ollama(text, os.environ.get("MEETING_SUMMARY_MODEL", "qwen2.5:14b-instruct"))
+        ask = lambda text: ollama(text, os.environ.get("MEETING_SUMMARY_MODEL", "qwen2.5:14b-instruct"))
+    parts = chunks(transcript)
+    if len(parts) == 1:
+        data = ask(prompt(title, transcript, notes))
+    else:
+        data = ask(merge_prompt(title, [ask(prompt(title, c, notes)) for c in parts]))
     with open(os.path.splitext(md_path)[0] + ".json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     with open(md_path, encoding="utf-8") as f:   # re-read: the app may have saved notes meanwhile
@@ -166,6 +204,8 @@ def summarize(md_path):
 
 
 def selftest():
+    assert chunks("a" * 6 + "\n" + "b" * 6 + "\n" + "c", size=10) == ["a" * 6, "b" * 6 + "\nc"]
+    assert stamp("03:53") == "00:03:53" and stamp("01:02:03") == "01:02:03"
     md = ("# Meeting x\n\nAudio: a.wav\n\n## Transcript\n\n[00:00:01] **Ich:** Hallo.  \n[00:00:05] **Sprecher 1:** Ja.  \n"
           "\n## Meine Notizen\n\nwichtig\n")
     assert sections(md) == ("[00:00:01] **Ich:** Hallo.\n[00:00:05] **Sprecher 1:** Ja.", "wichtig")

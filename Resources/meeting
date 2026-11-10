@@ -14,6 +14,7 @@ while getopts "l:d:m:s:" o; do
   case $o in l) LANGUAGE=$OPTARG;; d) DEV=$OPTARG;; m) MIX=$OPTARG;; s) SYS=$OPTARG;; *) exit 2;; esac
 done
 shift $((OPTIND-1))
+export MEETING_LANGUAGE=$LANGUAGE   # engine.py: Portuguese live only when chosen here
 mkdir -p "$OUT/audio"
 PY=$HOME/.meeting-notes/venv/bin/python
 ENGINE="${0:A:h}/engine.py"   # live, per-utterance German/English + speakers; see engine.py

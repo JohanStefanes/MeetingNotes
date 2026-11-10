@@ -56,12 +56,14 @@ def parse_whisper(text):
     return segs
 
 
-def sentences(segs):
+def sentences(segs, keys=None):
     """Joins whisper pieces that continue an unfinished sentence ("… to provide it to" + "an people."), so a speaker
-    change can't cut a sentence in two: the whole sentence then goes to the speaker with the largest time share."""
-    out = []
-    for start, end, text in segs:
-        if out and not out[-1][2].endswith((".", "!", "?")) and start - out[-1][1] < 1.0 \
+    change can't cut a sentence in two: the whole sentence then goes to the speaker with the largest time share.
+    keys (one per piece, e.g. which stereo channel spoke): pieces with different keys are never joined."""
+    out, last = [], None
+    for (start, end, text), key in zip(segs, keys or [None] * len(segs)):
+        same, last = key == last, key
+        if out and same and not out[-1][2].endswith((".", "!", "?")) and start - out[-1][1] < 1.0 \
                 and end - out[-1][0] <= SENTENCE_MAX:
             out[-1] = (out[-1][0], end, f"{out[-1][2]} {text}")
         else:
@@ -194,27 +196,36 @@ def remote_active(sys_audio, rate):
 
 def label(segs, wav_path):
     """[(start, end, text)] + recording → [(start, speaker, text)]."""
-    segs = sentences(segs)
     rate, audio = load(wav_path)
     mic = audio[:, 0]
     sys_audio = audio[:, 1] if audio.shape[1] > 1 else None
     people = int(os.environ.get("MEETING_ATTENDEES", "0")) or None   # calendar attendees incl. you, set by the app
     if sys_audio is not None and remote_active(sys_audio, rate):
+        def chan(s, e, spk):
+            return side(mic[int(s * rate):int(e * rate)], sys_audio[int(s * rate):int(e * rate)], spk, rate // 10)
         try:
+            segs = sentences(segs, [chan(s, e, None) for s, e, _ in segs])   # a sentence never spans both channels
             out = assign(segs, diarize(sys_audio, rate, people - 1 if people else None)[0])   # system channel: the others
-            return [(s, side(mic[int(s * rate):int(e * rate)], sys_audio[int(s * rate):int(e * rate)], spk), t)
-                    for (s, e, t), (_, spk, _) in zip(segs, out)]
+            return [(s, chan(s, e, spk), t) for (s, e, t), (_, spk, _) in zip(segs, out)]
         except RuntimeError as e:   # only notification sounds on the Mac (everyone in the room): no speech there
             print(f"system channel unusable ({str(e)[:80]}), labelling the room mix", file=sys.stderr)
+    segs = sentences(segs)
     source = mic if sys_audio is None else audio.mean(axis=1)
     turns, embed = diarize(source, rate, people)
     return assign(segs, mark_me(turns, embed))
 
 
-def side(mic, sys_audio, spk):
-    """ME only when the system channel is quiet and the mic carries a voice. A short sentence tail timed into a
-    pause is quiet on both: it stays with the nearest remote speaker instead of becoming yours."""
-    return ME if rms(sys_audio) < SILENT and rms(mic) >= MIC_VOICE else spk
+def side(mic, sys_audio, spk, frame=1600):
+    """ME when more frames (100 ms at 16 kHz) carry your voice louder on the mic than frames where the system channel
+    speaks louder. Per frame, so crosstalk or a remote "mhm" inside your sentence no longer hands it to them. A short
+    sentence tail timed into a pause is quiet on both: it stays with the nearest remote speaker."""
+    import numpy as np
+
+    n = max(1, len(mic) // frame)
+    m = np.array([rms(c) for c in np.array_split(mic, n)])
+    s = np.array([rms(c) for c in np.array_split(sys_audio, n)])
+    mine, theirs = ((m >= MIC_VOICE) & (m > s)).sum(), ((s >= SILENT) & (s >= m)).sum()
+    return ME if mine > theirs else spk
 
 
 def helper(audio, rate, *args, stdin=None):
@@ -385,6 +396,12 @@ def selftest():
     loud, quiet = np.full(1600, 0.05, np.float32), np.zeros(1600, np.float32)
     assert side(loud, quiet, 3) == ME and side(quiet, loud, 3) == 3
     assert side(quiet, quiet, 3) == 3   # sentence tail in a pause: not yours
+    # crosstalk on the system channel during your sentence: still yours, per 100 ms frame
+    you = np.concatenate([loud] * 8 + [quiet] * 2)
+    them = np.concatenate([np.full(1600, 0.015, np.float32)] * 8 + [loud] * 2)
+    assert side(you, them, 3) == ME and side(them * 0 + 0.001, them, 3) == 3
+    # a sentence is never joined across channels
+    assert len(sentences([(0, 2, "Wir machen es"), (2.2, 3, "so.")], [3, ME])) == 2
     print("diarize selftest ok")
 
 
