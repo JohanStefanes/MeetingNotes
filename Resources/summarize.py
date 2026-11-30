@@ -132,7 +132,8 @@ def insert(md, section):
 
 # ---------- backends ----------
 
-def ollama(text, model):
+def ollama(text, model, system=SYSTEM, schema=SCHEMA):
+    """schema=None: plain text back (recipes.py)."""
     started = None
     try:
         urllib.request.urlopen(OLLAMA, timeout=2)
@@ -146,32 +147,38 @@ def ollama(text, model):
             except OSError:
                 time.sleep(0.5)
     try:
-        body = json.dumps({"model": model, "stream": False, "format": SCHEMA,
-                           "options": {"num_ctx": 32768, "temperature": 0.2},
-                           "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]})
-        req = urllib.request.Request(f"{OLLAMA}/api/chat", data=body.encode(), headers={"Content-Type": "application/json"})
-        return json.loads(json.loads(urllib.request.urlopen(req, timeout=1800).read())["message"]["content"])
+        body = {"model": model, "stream": False, "options": {"num_ctx": 32768, "temperature": 0.2},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
+        if schema:
+            body["format"] = schema
+        req = urllib.request.Request(f"{OLLAMA}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        content = json.loads(urllib.request.urlopen(req, timeout=1800).read())["message"]["content"]
+        return json.loads(content) if schema else content
     finally:
         if started:
             started.terminate()   # frees the model's RAM again; we only started it for this summary
 
 
-def claude(text, model):
+def claude(text, model, system=SYSTEM, schema=SCHEMA):
     import anthropic
 
     client = anthropic.Anthropic()
+    config = {"effort": "medium"}
+    if schema:
+        config["format"] = {"type": "json_schema", "schema": schema}
     response = client.beta.messages.create(
         model=model,
         max_tokens=16000,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",   # a refused request is re-run on a fallback model instead of failing
-        system=SYSTEM,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
+        system=system,
+        output_config=config,
         messages=[{"role": "user", "content": text}],
     )
     if response.stop_reason == "refusal":
-        raise RuntimeError("Claude hat die Zusammenfassung abgelehnt")
-    return json.loads(next(b.text for b in response.content if b.type == "text"))
+        raise RuntimeError("Claude hat die Anfrage abgelehnt")
+    content = next(b.text for b in response.content if b.type == "text")
+    return json.loads(content) if schema else content
 
 
 def summarize(md_path):

@@ -1,15 +1,17 @@
 # Roadmap: Richtung Wispr Flow Notetaker
 
-Stand: 2026-11-10. Ziel: so nah wie möglich an Wispr Flows Notetaker, aber alles lokal.
+Stand: 2026-11-11. Ziel: so nah wie möglich an Wispr Flows Notetaker, aber alles lokal.
 
 ## Heute
 
 - Menüleisten-App, ⌃⌥Leertaste global, schwebende Pill mit Live-Untertitel, Notizfenster (Notizen / Transkript / Zusammenfassung), Meeting-Liste mit Suche und Projekt-Filter.
 - Audio: Mikrofon und Mac-Ton (Process Tap) auf getrennten Kanälen, gespeichert als m4a (~25 MB/h).
 - Engine: Silero VAD → whisper-tiny erkennt DE/EN pro Satz → large-v3-turbo über residenten whisper-server (Metal / Core ML), Aufhol-Bündelung.
-- Live-Text Wort für Wort (2026-11-10): whisper-tiny liefert alle ~0,4 s einen grauen Zwischenstand (`partial`), den der fertige Satz ersetzt.
+- Live-Text Wort für Wort (2026-11-10): alle ~0,4 s ein grauer Zwischenstand (`partial`), den der fertige Satz ersetzt. Seit 2026-11-10 abends vom grossen Modell statt whisper-tiny (Homebrew-Metal-Server zuerst: 1,1 s statt 2,1 s pro Anfrage auf M1 Pro).
+- Neue Notiz ohne Aufnahme (Knopf, ⌘N). Stopp von Hand mit 5 s Gnadenfrist („Weiter aufnehmen“ oder nochmals ⌃⌥Leertaste nimmt ihn zurück).
+- Screenshots (2026-11-11): ⌃⌥S nimmt das Call-Fenster auf, optional neue Folien automatisch. Bilder in `~/Meetings/shots`, im Transkript an ihrer Stelle, nicht im Vault.
 - Sprechererkennung offline nach dem Meeting: `meeting-diarize` (Swift, FluidAudio auf Core ML), ~15 s für 40 min. „Ich“ über den Mikrofon-Kanal oder die Stimmprobe.
-- Zusammenfassung (`summarize.py`, Ollama oder Claude), Kalender über EventKit, eigenes Wörterbuch, Setup-Check.
+- Zusammenfassung (`summarize.py`, Ollama oder Claude; seit 2026-11-11 nur auf Knopfdruck, ausser „nach jedem Meeting“ ist eingeschaltet; lange Transkripte in ~10k-Zeichen-Teilen), Kalender über EventKit, eigenes Wörterbuch, Setup-Check.
 - Ausgabe: Markdown in `~/Meetings`, gespiegelt nach `~/Vault/Meetings`. MCP-Server `mcp_server.py` für Claude (siehe [MCP.md](MCP.md)).
 
 ## Stärken (behalten)
@@ -81,7 +83,10 @@ ASR (WER mit `tests/compare.py`, ohne Wörterbuch): whisper large-v3-turbo 12,1 
 - [x] Schweizerdeutsch wird als Englisch erkannt und ergibt Unsinn. Seit 2026-11-10: Ein englisches Ergebnis mit schwacher Sicherheit (`LANG_DOUBT`: Portugiesisch < -0,5, Englisch erst < -1,0, weil Englisch mit Akzent sonst ins Deutsche übersetzt wurde) wird zusätzlich als Deutsch transkribiert, das wahrscheinlichere gewinnt. Schwellen geschätzt, an echter Aufnahme prüfen.
 - [x] Erfundene Sätze filtern (z. B. „Wir sehen uns im Video“): Sperrliste `PHANTOM` in `engine.py` (2026-11-10). Offen: Pegel-Abgleich für Floskeln, die nicht auf der Liste stehen.
 - [x] Wörterbuch ergänzt (2026-11-10): Vercel, Simli, Four-Part Sketch, Issue-Liste, Feature, Go/No-Go u. a.
-- [ ] Zusammenfassung: Es gab ein falsches To-do, und Kernpunkte fehlten (Deadlines, Go/No-Go). Prompt schärfen und Fristen ausdrücklich abfragen.
+- [x] Zusammenfassung: Es gab ein falsches To-do, und Kernpunkte fehlten (Deadlines, Go/No-Go). Seit 2026-11-10: Zahlen und Fristen zuerst, Entscheidungen nur aus diesem Meeting, Namen statt „Sprecher N“; lange Transkripte werden in Teilen zusammengefasst und zusammengeführt (vorher deckte das lokale Modell nur die ersten Minuten ab). An einem echten Meeting nachprüfen.
+- [x] Eigene Sätze landeten beim Gegenüber, wenn der Mac-Ton mitlief (Übersprechen). Seit 2026-11-10 entscheidet `side()` pro 100-ms-Frame, welcher Kanal lauter ist; Sätze werden nie über Kanäle hinweg verbunden (echtes Meeting: eigene Wörter 362 → 758).
+- [x] Schweizerdeutsch wurde nach Portugiesisch „übersetzt“: Portugiesisch zählt live nur noch, wenn es als Sprache gewählt ist (`MEETING_LANGUAGE`).
+- [x] Hinweis „Termin beginnt“ hing am Schalter für die Call-Erkennung; jetzt unabhängig, mit Ton, und ein Log-Eintrag, falls Mitteilungen nicht erlaubt sind (2026-11-11).
 - [ ] Optional: Zwischenstand aus dem Live-Text auch in der schwebenden Pill zeigen.
 
 ## Vision: Meeting → Board → Workflow

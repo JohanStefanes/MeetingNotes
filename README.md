@@ -1,5 +1,7 @@
 # MeetingNotes
 
+> This project is based on Natively, originally developed by Natively AI Private Limited. Die Rezepte und eigenen Buttons (Tab „Fragen“) stammen aus [Natively](https://github.com/Natively-AI-assistant/natively-cluely-ai-assistant) und stehen unter der Natively Personal Use Source License (nur persönliche, nicht-kommerzielle Nutzung, siehe [LICENSE-NATIVELY](LICENSE-NATIVELY)).
+
 Eine macOS-Menüleisten-App, die Meetings mitschreibt, ohne dass Audio den Mac verlässt. Sie transkribiert live auf Deutsch, Englisch und Portugiesisch, erkennt die Sprecher und erstellt danach eine Zusammenfassung mit Entscheidungen und To-dos.
 
 ## Funktionen
@@ -8,6 +10,7 @@ Eine macOS-Menüleisten-App, die Meetings mitschreibt, ohne dass Audio den Mac v
 - **Mikrofon und Mac-Ton**: Core Audio Process Taps (macOS 14.2+) nehmen Zoom, Teams usw. ohne BlackHole auf. Mikrofon links und System rechts ergibt „Ich“ gegenüber den anderen ohne Zusatzaufwand.
 - **Sprechererkennung** nach dem Meeting mit [FluidAudio](https://github.com/FluidInference/FluidAudio) auf Core ML (40 min Audio in ~15 s). Sprecher lassen sich umbenennen. Eine Stimmprobe erkennt dich auch ohne Mac-Ton.
 - **Zusammenfassung**: Entscheidungen, To-dos mit Verantwortlichen, offene Punkte. Lokal über Ollama (Standard) oder über die Claude-API.
+- **Fragen und Rezepte** (aus Natively): während der Aufnahme „Was habe ich verpasst?“, „Fragen vorschlagen“, „Was könnte ich sagen?“, „Begriff erklären“; jederzeit TL;DR, eigene To-dos, Follow-up-Mail, Entscheidungshilfe, Tickets und freie Fragen zum Meeting. Eigene Buttons legst du in den Einstellungen an („Name: Anweisung“, eine Zeile pro Button). Läuft über dasselbe Modell wie die Zusammenfassung.
 - **Kalender** (EventKit): Titel und Teilnehmer aus dem aktuellen Termin, Hinweis „Meeting aufnehmen?“, wenn ein Call das Mikrofon nutzt, und automatischer Stopp nach dem Call.
 - **Eigenes Wörterbuch** für Namen und Fachbegriffe, Volltextsuche, Projekte als Ordner.
 - **Claude-Anbindung**: ein MCP-Server zum Suchen, Lesen und Bearbeiten von Meetings und To-dos, mit Widgets für Claude Desktop. Optional ein Spiegel in einen Obsidian-Vault.
@@ -38,6 +41,7 @@ Mit einer „Apple Development“-Signatur bleibt die Mikrofon-Freigabe über Re
 ## Bedienung
 
 - **⌃⌥Leertaste** startet und stoppt eine Aufnahme. Eine schwebende Pill zeigt den Live-Untertitel.
+- **⌃⌥S** macht während der Aufnahme einen Screenshot des Call-Fensters. Optional hält die App neue Folien automatisch fest (Einstellungen › Aufnahme). Die Bilder liegen in `~/Meetings/shots` und erscheinen im Transkript an ihrer Stelle; in den Vault werden sie nicht gespiegelt.
 - Im Notizfenster schreibst du eigene Notizen während des Meetings, sie werden alle 1,5 s gespeichert.
 - Danach: Tabs für Notizen, Transkript und Zusammenfassung. Ein Klick auf einen Sprechernamen benennt ihn um.
 

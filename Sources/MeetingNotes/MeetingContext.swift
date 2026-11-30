@@ -14,7 +14,9 @@ final class MeetingContext {
 
     func requestCalendar(_ done: ((Bool) -> Void)? = nil) {
         store.requestFullAccessToEvents { ok, _ in
+            if ok && !self.calendarAllowed { self.store.reset() }   // a store made before the grant otherwise sees no events
             self.calendarAllowed = ok
+            if !ok { DispatchQueue.main.async { Recorder.log("Kalender: kein Zugriff, Termin-Hinweise aus") } }
             DispatchQueue.main.async { done?(ok) }
         }
     }
@@ -31,22 +33,28 @@ final class MeetingContext {
     /// An event with other people that began in the last 2 minutes (or begins within 1), each occurrence only once.
     /// Solo blocks ("Fokuszeit") and declined invites are skipped.
     func startingEvent(at now: Date = Date()) -> EKEvent? {
-        guard let e = currentEvent(at: now), let people = e.attendees, !people.isEmpty,
-              people.first(where: \.isCurrentUser)?.participantStatus != .declined,
-              e.startDate <= now.addingTimeInterval(60), e.startDate > now.addingTimeInterval(-120),
-              announced.insert("\(e.calendarItemIdentifier)@\(e.startDate.timeIntervalSince1970)").inserted
+        // all events starting now, not just the one closest to now: a solo block at the same time must not hide the meeting
+        let e = events(at: now).first { e in
+            guard let people = e.attendees, !people.isEmpty,
+                  people.first(where: \.isCurrentUser)?.participantStatus != .declined else { return false }
+            return e.startDate <= now.addingTimeInterval(60) && e.startDate > now.addingTimeInterval(-120)
+        }
+        guard let e, announced.insert("\(e.calendarItemIdentifier)@\(e.startDate.timeIntervalSince1970)").inserted
         else { return nil }
         return e
     }
 
     /// The event running now (started up to 15 min ago or starting within 10 min), preferring the one closest to now.
     func currentEvent(at now: Date = Date()) -> EKEvent? {
-        guard calendarAllowed || EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return nil }
+        events(at: now).min { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
+    }
+
+    private func events(at now: Date) -> [EKEvent] {
+        guard calendarAllowed || EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         let pred = store.predicateForEvents(withStart: now.addingTimeInterval(-6 * 3600), end: now.addingTimeInterval(600),
                                             calendars: nil)
         return store.events(matching: pred)
             .filter { !$0.isAllDay && $0.endDate > now && $0.startDate < now.addingTimeInterval(600) }
-            .min { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
     }
 
     /// Other people invited: no rooms, resources or mailing lists, and not you (you join as the "me" speaker).

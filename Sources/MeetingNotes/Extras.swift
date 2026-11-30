@@ -35,7 +35,9 @@ enum VaultMirror {
         let people = participants(content).map { "\"\($0)\"" }.joined(separator: ", ")
         let project = header("Projekt", in: content) ?? ""
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        var body = content.components(separatedBy: "\n").drop { !$0.hasPrefix("## ") }.joined(separator: "\n")
+        // screenshots stay in ~/Meetings: their relative paths don't resolve in the vault, and slides can be confidential
+        var body = Recorder.replacing("Screenshots", in: content, with: "")
+            .components(separatedBy: "\n").drop { !$0.hasPrefix("## ") }.joined(separator: "\n")
         body = body.trimmingCharacters(in: .whitespacesAndNewlines)
         return """
         ---

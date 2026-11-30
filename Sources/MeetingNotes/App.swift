@@ -60,14 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         Notifier.shared.callEnded(MeetingContext.appName(app))
                     }
                 }
-                guard rec.state == .idle, d.object(forKey: "detectMeetings") as? Bool ?? true else {
-                    rec.detectedCall = nil; return
-                }
-                let call = MeetingContext.shared.activeCall()
+                guard rec.state == .idle else { rec.detectedCall = nil; return }
+                // the two toggles are independent: "Termin beginnt" must not depend on the call-detection switch
+                let call = d.object(forKey: "detectMeetings") as? Bool ?? true ? MeetingContext.shared.activeCall() : nil
                 if let call, rec.detectedCall == nil {
                     Notifier.shared.offerRecording("\(MeetingContext.appName(call)) nutzt das Mikrofon. Aufnehmen?")
                 } else if call == nil, d.object(forKey: "calendarReminder") as? Bool ?? true,
                           let event = MeetingContext.shared.startingEvent() {
+                    Recorder.log("Termin beginnt: \(event.title ?? "?"), Hinweis gesendet")
                     Notifier.shared.offerRecording("„\(event.title ?? "Termin")“ beginnt. Aufnehmen?", title: "Termin beginnt")
                 }
                 rec.detectedCall = call
@@ -95,20 +95,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// ⌃⌥Space anywhere toggles recording. Carbon hot keys need no Accessibility permission.
-private var hotKeyAction: (() -> Void)?
-private var hotKeyRef: EventHotKeyRef?
+// ⌃⌥<key> anywhere: Space toggles recording (id 1), S takes a screenshot while recording (id 2).
+// Carbon hot keys need no Accessibility permission.
+private var hotKeyActions: [UInt32: () -> Void] = [:]
+private var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
+private var hotKeyHandler: EventHandlerRef?
 
-func registerHotKey(_ action: @escaping () -> Void) {
-    hotKeyAction = action
-    var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-    InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-        DispatchQueue.main.async { hotKeyAction?() }
-        return noErr
-    }, 1, &spec, nil, nil)
-    RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey),
-                        EventHotKeyID(signature: OSType(0x4D4E4F54), id: 1),  // 'MNOT'
-                        GetApplicationEventTarget(), 0, &hotKeyRef)
+func registerHotKey(id: UInt32 = 1, key: Int = kVK_Space, _ action: @escaping () -> Void) {
+    if hotKeyHandler == nil {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hk = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                              nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+            let id = hk.id
+            DispatchQueue.main.async { hotKeyActions[id]?() }
+            return noErr
+        }, 1, &spec, nil, &hotKeyHandler)
+    }
+    unregisterHotKey(id: id)
+    hotKeyActions[id] = action
+    var ref: EventHotKeyRef?
+    RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey),
+                        EventHotKeyID(signature: OSType(0x4D4E4F54), id: id),  // 'MNOT'
+                        GetApplicationEventTarget(), 0, &ref)
+    hotKeyRefs[id] = ref
+}
+
+func unregisterHotKey(id: UInt32) {
+    if let ref = hotKeyRefs.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
+    hotKeyActions[id] = nil
 }
 
 // Runs Resources/meeting (record → whisper.cpp) and follows its stdout.
@@ -120,6 +136,8 @@ final class Recorder: ObservableObject {
     @Published var state = State.idle
     @Published var started = Date()
     @Published var stoppedAt = Date()
+    @Published var stopAt: Date?     // a hand stop is pending until then (requestStop)
+    private var pendingStop: DispatchWorkItem?
     @Published var title = ""
     @Published var lastResult: URL?
     @Published var justFinished = false
@@ -140,6 +158,7 @@ final class Recorder: ObservableObject {
     var callGoneTicks = 0
     let meter = Meter()
     let live = LiveTranscriber()
+    let shots = Screenshots()
 
     let outDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Meetings")
     private var proc: Process?
@@ -301,7 +320,8 @@ final class Recorder: ObservableObject {
         if let people = MeetingContext.headcount(event) { env["MEETING_ATTENDEES"] = String(people) }   // caps speaker count
         env["MEETING_PEOPLE"] = MeetingContext.attendeeNames(event).joined(separator: ", ")
         env["MEETING_ME_NAME"] = d.string(forKey: "meName").flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultMeName
-        env["MEETING_SUMMARY"] = d.string(forKey: "summary") ?? "ollama"
+        // a summary only on request (button), unless the user opted into one after every meeting
+        env["MEETING_SUMMARY"] = d.bool(forKey: "autoSummary") ? d.string(forKey: "summary") ?? "ollama" : "off"
         env["MEETING_SUMMARY_MODEL"] = d.string(forKey: "summaryModel").flatMap { $0.isEmpty ? nil : $0 }
         if d.integer(forKey: "speakers") > 0 { env["MEETING_SPEAKERS"] = String(d.integer(forKey: "speakers")) }
         let stamp = Int(Date().timeIntervalSince1970)
@@ -380,6 +400,8 @@ final class Recorder: ObservableObject {
         NSSound(named: "Pop")?.play()
         meter.start(deviceUID: uid)
         live.reset()
+        shots.start(dir: outDir.appendingPathComponent("shots/\(stamp)"), started: started, callApp: recordingCall,
+                    auto: d.bool(forKey: "autoShots"))
         scheduleLiveFile(now: true)
         NoteWindow.shared.show()
     }
@@ -400,17 +422,37 @@ final class Recorder: ObservableObject {
         case .idle:
             let d = UserDefaults.standard
             start(name: "", device: d.string(forKey: "device") ?? "default", mix: d.string(forKey: "mix") ?? "")
-        case .recording: stop()
+        case .recording: requestStop()
         case .transcribing: break
         }
     }
 
+    /// Stop by hand: a few seconds' grace in which recording goes on and "Weiter aufnehmen" (or the hot key again)
+    /// takes it back, so a slip of the finger costs nothing. Auto-stop and remote stop call stop() directly.
+    func requestStop() {
+        guard state == .recording else { return }
+        if stopAt != nil { resume(); return }
+        stopAt = Date().addingTimeInterval(Self.stopGrace)
+        let work = DispatchWorkItem { [weak self] in self?.stop() }
+        pendingStop = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace, execute: work)
+    }
+
+    func resume() {
+        pendingStop?.cancel(); pendingStop = nil
+        stopAt = nil
+    }
+
+    static let stopGrace: TimeInterval = 5
+
     func stop() {
+        resume()
         guard state == .recording, let p = proc else { return }
         stoppedAt = Date()
         NSSound(named: "Tink")?.play()
         saveNotesNow()   // the script copies the notes file into the meeting
         input?.fileHandleForWriting.write(Data("q".utf8))
+        shots.stop()
         systemAudio?.stop()   // closes the FIFO: ffmpeg sees the end of the stream
         systemAudio = nil
         // fallback if ffmpeg ignored stdin
@@ -450,6 +492,7 @@ final class Recorder: ObservableObject {
         state = .idle
         scheduleLiveFile(now: true)   // removes .live.json
         meter.stop()
+        shots.stop()   // the script may end without stop() (error)
         systemAudio?.stop(); systemAudio = nil
         removeFifo()
         proc = nil; input = nil
@@ -459,6 +502,10 @@ final class Recorder: ObservableObject {
                 try? FileManager.default.removeItem(at: f)
             }
             notesFile = nil
+            if !shots.shots.isEmpty, let content = try? String(contentsOf: r, encoding: .utf8) {
+                try? Self.replacing("Screenshots", in: content, with: Screenshots.section(shots.shots, relativeTo: outDir))
+                    .write(to: r, atomically: true, encoding: .utf8)
+            }
             if title != startName, title != "Meeting", let moved = rename(r, to: title) { r = moved; lastResult = moved }
             let titled = autoTitle(r)
             if titled != r { r = titled; lastResult = titled; title = meetingName(titled) }
@@ -499,6 +546,7 @@ final class Recorder: ObservableObject {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HHmm"
         started = f.date(from: String(md.deletingPathExtension().lastPathComponent.prefix(15))) ?? modified(md)
         live.load(transcriptOf: md)
+        shots.load(md)
         stoppedAt = started.addingTimeInterval((live.bubbles.last?.start ?? 0) + 5)
         notes = Self.section("Meine Notizen", in: content)
         notesSave?.cancel()   // just loaded, nothing to save
@@ -564,14 +612,14 @@ final class Recorder: ObservableObject {
         if updated != content { try? updated.write(to: md, atomically: true, encoding: .utf8) }
     }
 
-    static func section(_ heading: String, in content: String) -> String {
+    nonisolated static func section(_ heading: String, in content: String) -> String {
         guard let r = content.range(of: "\n## \(heading)\n") else { return "" }
         let rest = content[r.upperBound...]
         let end = rest.range(of: "\n## ")?.lowerBound ?? rest.endIndex
         return rest[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func replacing(_ heading: String, in content: String, with body: String) -> String {
+    nonisolated static func replacing(_ heading: String, in content: String, with body: String) -> String {
         var text = content
         if let r = text.range(of: "\n## \(heading)\n") {
             let end = text[r.upperBound...].range(of: "\n## ")?.lowerBound ?? text.endIndex
@@ -670,6 +718,47 @@ final class Recorder: ObservableObject {
         do { try p.run(); summarizing = true; error = nil } catch { self.error = "Zusammenfassung: \(error.localizedDescription)" }
     }
 
+    // MARK: recipes and custom buttons (recipes.py), live or on a past meeting
+
+    @Published var answer = ""
+    @Published var asking: String?   // label of the recipe that is running
+
+    func ask(_ recipe: String, label: String, extra: String = "", instruction: String = "") {
+        guard asking == nil, let script = Bundle.main.url(forResource: "recipes", withExtension: "py") else { return }
+        let me = UserDefaults.standard.string(forKey: "meName").flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultMeName
+        let req: [String: Any] = [
+            "recipe": recipe, "extra": extra, "name": label, "instruction": instruction, "title": title, "notes": notes, "me": me,
+            "lines": live.bubbles.map { ["t": $0.start, "speaker": $0.speaker ?? NSNull(), "text": $0.text] as [String: Any] },
+        ]
+        let p = Process(), out = Pipe(), input = Pipe()
+        p.executableURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".meeting-notes/venv/bin/python")
+        p.arguments = ["-I", script.path]
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        let backend = UserDefaults.standard.string(forKey: "summary") ?? "ollama"
+        env["MEETING_SUMMARY"] = backend == "off" ? "ollama" : backend
+        env["MEETING_SUMMARY_MODEL"] = UserDefaults.standard.string(forKey: "summaryModel").flatMap { $0.isEmpty ? nil : $0 }
+        p.environment = env
+        p.standardInput = input
+        p.standardOutput = out
+        p.standardError = FileHandle(forWritingAtPath: Self.logFile.path) ?? FileHandle.nullDevice
+        p.terminationHandler = { p in
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let ok = p.terminationStatus == 0
+            Task { @MainActor in
+                self.asking = nil
+                self.answer = ok ? text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                 : "Das hat nicht geklappt (Details: ~/Library/Logs/MeetingNotes.log)."
+            }
+        }
+        do {
+            try p.run()
+            asking = label; answer = ""
+            input.fileHandleForWriting.write((try? JSONSerialization.data(withJSONObject: req)) ?? Data())
+            try? input.fileHandleForWriting.close()
+        } catch { self.error = "Rezept: \(error.localizedDescription)" }
+    }
+
     func refresh() {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: outDir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
@@ -697,7 +786,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func setup() {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
-        c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        c.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+            if !ok { DispatchQueue.main.async { Recorder.log("Mitteilungen nicht erlaubt: keine Hinweise (Systemeinstellungen → Mitteilungen)") } }
+        }
         let record = UNNotificationAction(identifier: "record", title: "Aufnehmen", options: [])
         c.setNotificationCategories([UNNotificationCategory(identifier: "meeting", actions: [record], intentIdentifiers: [])])
     }
@@ -731,6 +822,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = title
         content.body = body
         content.categoryIdentifier = "meeting"
+        content.sound = .default
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "meeting-offer", content: content, trigger: nil))
     }
@@ -1021,14 +1113,14 @@ struct PillView: View {
                         Text("⌃⌥␣").foregroundStyle(.secondary)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white)
             } else if rec.justFinished, let r = rec.lastResult {
                 Button { rec.show(r) } label: {
                     Label("Transkript ansehen", systemImage: "checkmark.circle.fill")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white)
             } else if hover {
@@ -1047,7 +1139,9 @@ struct PillView: View {
                 LiveDot(size: 7)
                 Waveform(levels: Array(meter.levels.suffix(12)), tint: .white)
                     .frame(width: 52, height: 16)
-                if hover {
+                if rec.stopAt != nil {
+                    ResumeButton(compact: true).transition(.opacity)
+                } else if hover {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(elapsedString(from: rec.started, to: ctx.date))
                             .font(.system(size: 12, weight: .medium))
@@ -1055,13 +1149,13 @@ struct PillView: View {
                             .foregroundStyle(.white.opacity(0.7))
                     }
                     .transition(.opacity)
-                    Button(action: rec.stop) {
+                    Button(action: rec.requestStop) {
                         RoundedRectangle(cornerRadius: 2.5).fill(.white).frame(width: 9, height: 9)
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(.white.opacity(0.15)))
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .help("Stoppen & transkribieren (⌃⌥ Leertaste)")
                     .transition(.opacity)
                 }
@@ -1097,6 +1191,8 @@ struct PillView: View {
     precondition(MeetingContext.vocab(own: ["Anna", "X"], attendees: ["anna", "Bob"]) == "Anna, X, Bob")
     precondition(MeetingContext.vocab(own: ["X"], attendees: (0...MeetingContext.promptAttendeeLimit).map { "P\($0)" }) == "X")
     precondition(Recorder.slug("Kunden-Call: Q4 ✓") == "Kunden-Call-Q4")
+    precondition(AskView.parse("Risiken: Nenne Risiken: kurz\nkaputt\n : leer\n").map(\.name) == ["Risiken"]
+        && AskView.parse("A: b: c")[0].instruction == "b: c")
 
     // aggregate input: a 2-channel mic buffer, then a 1-channel tap buffer → [mic avg, system] pairs
     let mic: [Float] = [1, 3, 5, 7], sys: [Float] = [0.5, 0.25]
@@ -1123,5 +1219,21 @@ struct PillView: View {
     precondition(vnote.hasPrefix("---\ndatum: 2026-11-07\n") && vnote.contains("projekt: OpenTwin")
                  && vnote.contains("teilnehmer: [\"Anna Muster\", \"Bob\", \"Johan\"]")
                  && vnote.contains("## Transcript") && !vnote.contains("Audio: a.m4a"))
+
+    // screenshots: section round trip, kept out of the vault, change detection
+    let base = URL(fileURLWithPath: "/m")
+    let shotList = [Screenshots.Shot(t: 3754.6, url: base.appendingPathComponent("shots/1/3754.jpg")),
+                    Screenshots.Shot(t: 5, url: base.appendingPathComponent("shots/1/5.jpg"))]
+    let body = Screenshots.section(shotList, relativeTo: base)
+    precondition(body == "- [00:00:05] ![](shots/1/5.jpg)\n- [01:02:34] ![](shots/1/3754.jpg)", body)
+    let withShots = Recorder.replacing("Screenshots", in: doc, with: body)
+    precondition(Screenshots.parse(withShots, base: base).map(\.t) == [5, 3754]
+                 && Screenshots.parse(withShots, base: base)[0].url.path == "/m/shots/1/5.jpg")
+    precondition(LiveTranscriber.parse(withShots).count == 3)   // not taken for transcript lines
+    precondition(!VaultMirror.note(for: url, content: withShots).contains("shots/"))
+    let flat = [UInt8](repeating: 100, count: 576)
+    var slide = flat; for i in 0..<200 { slide[i] = 220 }
+    var flicker = flat; flicker[0] = 110; flicker[1] = 200
+    precondition(Screenshots.changed(flat, flicker) < 0.02 && Screenshots.changed(flat, slide) > 0.15)
     print("app selftest ok")
 }

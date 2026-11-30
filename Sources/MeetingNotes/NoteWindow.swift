@@ -36,7 +36,8 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
 struct NoteView: View {
     @EnvironmentObject var rec: Recorder
     @EnvironmentObject var live: LiveTranscriber
-    @State private var tab = 1   // 0 Notizen, 1 Transkript, 2 Zusammenfassung
+    @ObservedObject private var shots = Recorder.shared.shots
+    @State private var tab = 1   // 0 Notizen, 1 Transkript, 2 Zusammenfassung, 3 Fragen
     @State private var query = ""
     @State private var folder = ""   // project filter, "" = all
     @State private var hint = true   // "speakers come after the meeting" note while recording
@@ -60,7 +61,7 @@ struct NoteView: View {
         .ignoresSafeArea()
         .onAppear { rec.refresh() }
         .onChange(of: rec.state) { _, s in if s == .recording { tab = 1 } }
-        .onChange(of: rec.viewing) { if rec.state == .idle && live.bubbles.isEmpty { tab = 0 } }   // nothing recorded: open on Notizen
+        .onChange(of: rec.viewing) { rec.answer = ""; if rec.state == .idle && live.bubbles.isEmpty { tab = 0 } }   // nothing recorded: open on Notizen
     }
 
     // MARK: sidebar
@@ -111,7 +112,7 @@ struct NoteView: View {
                 TextField("Suchen", text: $query).textFieldStyle(.plain)
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.tertiary).accessibilityLabel("Suche leeren")
+                        .buttonStyle(PressStyle()).foregroundStyle(.tertiary).accessibilityLabel("Suche leeren")
                 }
             }
             .font(.system(size: 13))
@@ -197,12 +198,14 @@ struct NoteView: View {
                 TabButton(title: "Notizen", selected: tab == 0) { tab = 0 }
                 TabButton(title: "Transkript", selected: tab == 1, live: rec.state == .recording) { tab = 1 }
                 TabButton(title: "Zusammenfassung", icon: "sparkle", selected: tab == 2) { tab = 2 }
+                TabButton(title: "Fragen", icon: "bubble.left", selected: tab == 3) { tab = 3 }
             }
             .padding(.horizontal, 40).padding(.top, 26)
             Rectangle().fill(Theme.line).frame(height: 1)
             Group {
                 switch tab {
                 case 2: SummaryView()
+                case 3: AskView()
                 case 0: notesEditor
                 default: transcript
                 }
@@ -210,7 +213,7 @@ struct NoteView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             if rec.state == .recording {
                 HStack(spacing: 16) {
-                    StopPill(action: rec.stop)
+                    if rec.stopAt != nil { ResumeButton() } else { StopPill(action: rec.requestStop) }
                     Text("Hol dir das Einverständnis, bevor du andere aufnimmst.").font(.caption).foregroundStyle(Theme.muted)
                     Spacer()
                 }
@@ -244,7 +247,7 @@ struct NoteView: View {
                     .help("Markdown-Datei öffnen")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .font(.system(size: 14))
         .foregroundStyle(Theme.muted)
     }
@@ -314,6 +317,10 @@ struct NoteView: View {
                             .foregroundStyle(Theme.muted).padding(.top, 4)
                     }
                     ForEach(Array(live.bubbles.enumerated()), id: \.element.id) { i, b in
+                        // screenshots taken before this sentence started (and after the previous one)
+                        ForEach(shots.shots.filter { $0.t <= b.start && (i == 0 || $0.t > live.bubbles[i - 1].start) }) {
+                            ShotView(shot: $0, time: timestamp($0.t))
+                        }
                         if let spk = b.speaker {
                             if i == 0 || live.bubbles[i - 1].speaker != spk {
                                 let color = SpeakerColor.of(live.speakers.firstIndex(of: spk) ?? 0)
@@ -330,6 +337,9 @@ struct NoteView: View {
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
                     }
+                    ForEach(shots.shots.filter { $0.t > live.bubbles.last?.start ?? -1 }) {
+                        ShotView(shot: $0, time: timestamp($0.t))
+                    }
                     if rec.state == .recording && !live.partial.isEmpty {
                         bubble(live.partial).foregroundStyle(Theme.muted)
                             .contentTransition(.interpolate).animation(.easeOut(duration: 0.3), value: live.partial)   // not final yet: whisper may still revise it
@@ -345,6 +355,7 @@ struct NoteView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: live.bubbles)
             }
             .onChange(of: live.bubbles.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: shots.shots.count) { if rec.state == .recording { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
             .onChange(of: live.speaking) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: live.partial) { proxy.scrollTo("end", anchor: .bottom) }
         }
@@ -502,7 +513,7 @@ struct TabButton: View {
             .fixedSize()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .foregroundStyle(selected || hover ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.muted))
         .animation(.snappy(duration: 0.2), value: selected)
         .onHover { hover = $0 }
@@ -526,7 +537,7 @@ struct SpeakerHeader: View {
                 if editable { Image(systemName: "pencil").font(.caption2).opacity(hover ? 0.8 : 0) }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!editable)
         .onHover { hover = $0 }
         .help("Sprecher umbenennen")
@@ -551,6 +562,122 @@ struct SpeakerHeader: View {
 }
 
 // "Zusammenfassung" tab: the summary section of the meeting file as cards, or a button to create it.
+// Recipes and the user's own buttons (recipes.py; based on Natively, originally developed by Natively AI Private Limited).
+struct AskView: View {
+    @EnvironmentObject var rec: Recorder
+    @AppStorage("customButtons") private var customButtons = ""
+    @State private var question = ""
+
+    // id, label, only while recording (the live helpers read the last minutes)
+    private static let recipes: [(id: String, label: String, live: Bool)] = [
+        ("what-did-i-miss", "Was habe ich verpasst?", true), ("suggest-questions", "Fragen vorschlagen", true),
+        ("sound-smart", "Was könnte ich sagen?", true), ("define", "Begriff erklären", true),
+        ("tldr", "TL;DR", false), ("todos", "Meine To-dos", false), ("follow-up-email", "Follow-up-Mail", false),
+        ("help-me-decide", "Hilf mir entscheiden", false), ("tickets", "Tickets", false),
+    ]
+
+    /// "Name: Anweisung", one button per line (Einstellungen › Eigene Buttons).
+    static func parse(_ text: String) -> [(name: String, instruction: String)] {
+        text.components(separatedBy: "\n").compactMap { line in
+            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            return parts.count == 2 && !parts[0].isEmpty && !parts[1].isEmpty ? (parts[0], parts[1]) : nil
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                FlowChips {
+                    ForEach(Self.recipes.filter { !$0.live || rec.state == .recording }, id: \.id) { r in
+                        chip(r.label, icon: "sparkle") { rec.ask(r.id, label: r.label) }
+                    }
+                    ForEach(Array(Self.parse(customButtons).enumerated()), id: \.offset) { _, b in
+                        chip(b.name, icon: "star") { rec.ask("custom", label: b.name, instruction: b.instruction) }
+                    }
+                }
+                HStack(spacing: 8) {
+                    TextField("Frag etwas zum Meeting …", text: $question).textFieldStyle(.plain)
+                        .onSubmit(send)
+                    Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 20)) }
+                        .buttonStyle(PressStyle()).disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || rec.asking != nil)
+                        .accessibilityLabel("Frage senden")
+                }
+                .font(.system(size: 14)).padding(.horizontal, 14).frame(height: 42)
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                if let label = rec.asking {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("\(label) …").foregroundStyle(Theme.muted) }
+                } else if !rec.answer.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(rec.answer.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                            if line.hasPrefix("#") {
+                                Text(markdown(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces))).bold().padding(.top, 6)
+                            } else {
+                                Text(markdown(line))
+                            }
+                        }
+                        HStack { Spacer()
+                            Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rec.answer, forType: .string) } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .buttonStyle(PressStyle()).foregroundStyle(Theme.muted).help("Antwort kopieren").accessibilityLabel("Antwort kopieren")
+                        }
+                    }
+                    .padding(16).background(Theme.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .textSelection(.enabled)
+                } else if rec.state != .recording {
+                    Text("Live-Helfer wie „Was habe ich verpasst?“ gibt es während der Aufnahme. Eigene Buttons legst du in den Einstellungen an.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+            .font(.system(size: 15))
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(.horizontal, 40).padding(.vertical, 24)
+        }
+    }
+
+    private func send() {
+        let q = question.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, rec.asking == nil else { return }
+        rec.ask("ask", label: "Frage", extra: q); question = ""
+    }
+
+    private func markdown(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+
+    private func chip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).padding(.horizontal, 12).frame(height: 30)
+                .background(Theme.beige, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle()).font(.system(size: 13, weight: .medium)).disabled(rec.asking != nil)
+    }
+}
+
+// Chips that wrap onto the next line.
+struct FlowChips: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        rows(proposal.width ?? .infinity, subviews).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (i, p) in rows(bounds.width, subviews).points.enumerated() {
+            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified)
+        }
+    }
+    private func rows(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxX: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            points.append(CGPoint(x: x, y: y))
+            x += s.width + spacing; rowH = max(rowH, s.height); maxX = max(maxX, x - spacing)
+        }
+        return (points, CGSize(width: maxX, height: y + rowH))
+    }
+}
+
 struct SummaryView: View {
     @EnvironmentObject var rec: Recorder
     @EnvironmentObject var live: LiveTranscriber
