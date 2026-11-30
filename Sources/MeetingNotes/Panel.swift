@@ -60,7 +60,7 @@ struct PanelView: View {
             .menuIndicator(.hidden)
             .fixedSize()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .font(.system(size: 14))
         .foregroundStyle(Theme.muted)
     }
@@ -105,14 +105,14 @@ struct PanelView: View {
                     }
                 }
                 Spacer()
-                StopButton(action: rec.stop)
+                if rec.stopAt != nil { ResumeButton() } else { StopButton(action: rec.requestStop) }
             }
             Waveform(levels: meter.levels, tint: Theme.accent).frame(height: 30)
             LiveText(text: live.text)
             HStack {
                 Text(rec.title).lineLimit(1)
                 Spacer()
-                Button("Notizen öffnen") { NoteWindow.shared.show() }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                Button("Notizen öffnen") { NoteWindow.shared.show() }.buttonStyle(PressStyle()).foregroundStyle(Theme.muted)
             }
             .font(.caption).foregroundStyle(Theme.muted)
         }
@@ -136,7 +136,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 2) {
             if rec.justFinished, let r = rec.lastResult {
                 Banner(text: "Transkript fertig", icon: "checkmark.circle.fill", tint: .green) {
-                    Button("Ansehen") { rec.show(r) }.buttonStyle(.plain).fontWeight(.semibold)
+                    Button("Ansehen") { rec.show(r) }.buttonStyle(PressStyle()).fontWeight(.semibold)
                 }
                 .padding(.bottom, 8)
             }
@@ -145,7 +145,7 @@ struct PanelView: View {
                     SectionLabel("Zuletzt")
                     Spacer()
                     Button("Alle anzeigen") { NoteWindow.shared.show() }
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.muted)
+                        .buttonStyle(PressStyle()).font(.caption).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 8).padding(.bottom, 2)
                 ForEach(rec.recent.prefix(4), id: \.self) { url in
@@ -205,6 +205,8 @@ struct LiveText: View {
                     Text(text.isEmpty ? "Hört zu …" : text)
                         .foregroundStyle(text.isEmpty ? .tertiary : .primary)
                         .lineSpacing(3)
+                        .contentTransition(.interpolate)   // new words materialize instead of popping in
+                        .animation(.easeOut(duration: 0.3), value: text)
                     Color.clear.frame(height: 1).id("end")
                 }
                 .font(.system(size: 13))

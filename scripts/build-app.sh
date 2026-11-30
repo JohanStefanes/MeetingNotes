@@ -14,7 +14,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/MeetingNotes .build/release/meeting-diarize "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/meeting Resources/diarize.py Resources/engine.py Resources/summarize.py Resources/mcp_server.py Resources/widget.html Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/meeting Resources/diarize.py Resources/engine.py Resources/summarize.py Resources/recipes.py Resources/mcp_server.py Resources/widget.html Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null \
   | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)

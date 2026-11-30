@@ -33,12 +33,30 @@ struct SectionLabel: View {
 }
 
 // Buttons sink in a little when pressed: the "satisfying" part.
+// Every button: lifts a little under the pointer, sinks in while pressed and springs back, with a haptic tick
+// on press and release (Force Touch trackpad; a mouse just gets the motion).
 struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .brightness(configuration.isPressed ? -0.03 : 0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.65), value: configuration.isPressed)
+    func makeBody(configuration: Configuration) -> some View { PressBody(configuration: configuration) }
+
+    private struct PressBody: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var enabled
+        @State private var hover = false
+
+        var body: some View {
+            let pressed = configuration.isPressed
+            configuration.label
+                .scaleEffect(pressed ? 0.92 : hover && enabled ? 1.03 : 1)
+                .brightness(pressed ? -0.08 : hover && enabled ? 0.03 : 0)
+                .opacity(enabled ? 1 : 0.45)
+                .animation(pressed ? .easeOut(duration: 0.08) : .spring(response: 0.3, dampingFraction: 0.5), value: pressed)
+                .animation(.easeOut(duration: 0.15), value: hover)
+                .onHover { hover = $0 }
+                .onChange(of: pressed) { _, down in
+                    guard enabled else { return }
+                    NSHapticFeedbackManager.defaultPerformer.perform(down ? .alignment : .levelChange, performanceTime: .now)
+                }
+        }
     }
 }
 
@@ -186,7 +204,7 @@ struct Banner<Trailing: View>: View {
             trailing
             if let dismiss {
                 Button(action: dismiss) { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Schliessen")
+                    .buttonStyle(PressStyle()).foregroundStyle(.secondary).accessibilityLabel("Schliessen")
             }
         }
         .font(.callout)
@@ -357,4 +375,39 @@ struct LiveDot: View {
 func durationString(_ seconds: Double) -> String {
     let m = Int(seconds / 60)
     return m < 1 ? "< 1 Min." : m < 60 ? "\(m) Min." : "\(m / 60) Std. \(m % 60) Min."
+}
+
+// Shown instead of the stop button while a hand stop is pending: recording goes on, a click takes the stop back.
+struct ResumeButton: View {
+    @EnvironmentObject var rec: Recorder
+    var compact = false   // floating pill: white on black
+
+    var body: some View {
+        Button { rec.resume() } label: {
+            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                let left = max(0, (rec.stopAt ?? ctx.date).timeIntervalSince(ctx.date))
+                HStack(spacing: 8) {
+                    ZStack {   // ring running down to the stop
+                        Circle().stroke(.secondary.opacity(0.3), lineWidth: 2.5)
+                        Circle().trim(from: 0, to: left / Recorder.stopGrace)
+                            .stroke(compact ? Color.white : Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.25), value: left)
+                        Text("\(Int(left.rounded(.up)))").font(.system(size: compact ? 9 : 11, weight: .bold)).monospacedDigit()
+                    }
+                    .frame(width: compact ? 18 : 24, height: compact ? 18 : 24)
+                    Text("Weiter aufnehmen").font(.system(size: compact ? 12 : 15, weight: .semibold))
+                }
+                .padding(.leading, compact ? 4 : 14).padding(.trailing, compact ? 4 : 20).frame(height: compact ? 22 : 46)
+                .foregroundStyle(compact ? Color.white : Color.primary)
+                .background(compact ? Color.clear : Theme.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(compact ? Color.clear : Theme.accent.opacity(0.5)))
+                .contentShape(Capsule())
+            }
+        }
+        .buttonStyle(PressStyle())
+        .keyboardShortcut(.defaultAction)
+        .accessibilityLabel("Weiter aufnehmen, Stopp abbrechen")
+        .help("Doch nicht stoppen (⌃⌥ Leertaste)")
+    }
 }

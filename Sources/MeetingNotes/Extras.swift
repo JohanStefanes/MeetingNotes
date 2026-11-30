@@ -35,7 +35,9 @@ enum VaultMirror {
         let people = participants(content).map { "\"\($0)\"" }.joined(separator: ", ")
         let project = header("Projekt", in: content) ?? ""
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        var body = content.components(separatedBy: "\n").drop { !$0.hasPrefix("## ") }.joined(separator: "\n")
+        // screenshots stay in ~/Meetings: their relative paths don't resolve in the vault, and slides can be confidential
+        var body = Recorder.replacing("Screenshots", in: content, with: "")
+            .components(separatedBy: "\n").drop { !$0.hasPrefix("## ") }.joined(separator: "\n")
         body = body.trimmingCharacters(in: .whitespacesAndNewlines)
         return """
         ---
@@ -119,7 +121,7 @@ enum SetupCheck {
         } else if !any(["~/.meeting-notes/venv/lib/python3.11/site-packages/mcp", "~/.meeting-notes/venv/lib/python3.12/site-packages/mcp"]) {
             out.append("MCP für Claude fehlt: ~/.meeting-notes/venv/bin/pip install mcp")
         }
-        for (file, what) in [("silero_vad.onnx", "Satzerkennung"), ("sherpa-onnx-whisper-tiny", "Spracherkennung DE/EN")]
+        for (file, what) in [("silero_vad.onnx", "Satzerkennung"), ("sherpa-onnx-whisper-tiny", "Spracherkennung DE/EN/PT")]
         where !exists("~/.meeting-notes/models/\(file)") {
             out.append("Modell für \(what) fehlt: ~/.meeting-notes/models/\(file)")
         }
