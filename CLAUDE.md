@@ -1,0 +1,2 @@
+## Working in parallel (subagents)
+When a task splits into independent parts (a broad search across many files, separate modules, tests vs. implementation, review of finished work), hand those parts to subagents and start them together in one message so they run in parallel. Use the matching agent in `.claude/agents/` when one fits, otherwise the built-in general-purpose or Explore agent. Do small edits, and work whose context you already hold, yourself. Never let two subagents edit the same files.
