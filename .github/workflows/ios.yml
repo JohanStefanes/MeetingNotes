@@ -10,8 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   engine:
-    needs: app   # one Mac at a time: the quick check first
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -41,8 +40,7 @@ jobs:
         if: always()
         with: { name: engine, path: out }
   app:
-    if: ${{ !contains(github.event.head_commit.message, '[testflight]') }}   # the upload gets the one Mac for itself
-    runs-on: xcode-27
+    runs-on: macos-26
     permissions:
       contents: write   # only for the screenshots
     timeout-minutes: 45
@@ -86,8 +84,7 @@ jobs:
         if: always()
         with: { name: app, path: "iOS/shots\niOS/*.log" }
   mac:
-    needs: app
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -96,7 +93,7 @@ jobs:
   # TestFlight: by hand or for a commit whose message contains [testflight]. First run appstore.yml once.
   testflight:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

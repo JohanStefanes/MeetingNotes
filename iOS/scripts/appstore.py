@@ -3,8 +3,10 @@
 
   appstore.py register   registers the two app IDs, checks the app record, sets up the internal test group
   appstore.py team       prints the team ID
+  appstore.py signing D  makes a distribution certificate and two profiles in folder D
+  appstore.py revoke D   removes exactly those again (uploaded builds are not affected)
 The log of this public repository must stay free of names and addresses: print neither."""
-import json, os, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 import jwt
 
 APP = "com.johankoller.MeetingNotes.mobile"
@@ -63,7 +65,41 @@ def testers(app):
     print("::notice title=Test group::ready")
 
 
-if sys.argv[1] == "register":
-    register()
-else:
+def signing(folder):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization as ser
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+    key = rsa.generate_private_key(65537, 2048)
+    csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "MeetingNotes CI")])).sign(key, hashes.SHA256())
+    cert = call("POST", "certificates", {"type": "certificates", "attributes": {
+        "certificateType": "DISTRIBUTION", "csrContent": csr.public_bytes(ser.Encoding.PEM).decode()}})
+    made = ["certificates/" + cert["id"]]
+    write(folder, "made.json", json.dumps(made).encode())   # at once: revoke must find it whatever happens next
+    write(folder, "key.pem", key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.TraditionalOpenSSL, ser.NoEncryption()))
+    write(folder, "cert.cer", base64.b64decode(cert["attributes"]["certificateContent"]))
+    for file, identifier in (("app", APP), ("widget", APP + ".widget")):
+        profile = call("POST", "profiles", {"type": "profiles", "attributes": {"name": f"MeetingNotes CI {file} {int(time.time())}", "profileType": "IOS_APP_STORE"},
+                       "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": app_id(identifier, "MeetingNotes mobile")["id"]}},
+                                         "certificates": {"data": [{"type": "certificates", "id": cert["id"]}]}}})
+        made.insert(0, "profiles/" + profile["id"])
+        write(folder, "made.json", json.dumps(made).encode())
+        write(folder, file + ".mobileprovision", base64.b64decode(profile["attributes"]["profileContent"]))
+        write(folder, file + ".uuid", profile["attributes"]["uuid"].encode())
+
+
+def write(folder, name, data):
+    with open(os.open(os.path.join(folder, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(data)
+
+
+def revoke(folder):
+    for path in json.load(open(os.path.join(folder, "made.json"))):
+        call("DELETE", path)
+
+
+command, *rest = sys.argv[1:]
+if command == "team":
     print(app_id(APP, "MeetingNotes mobile")["attributes"]["seedId"])
+else:
+    {"register": register, "signing": signing, "revoke": revoke}[command](*rest)
