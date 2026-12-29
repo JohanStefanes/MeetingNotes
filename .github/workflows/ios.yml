@@ -1,0 +1,41 @@
+name: iOS
+on:
+  push:
+    paths: ["iOS/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  engine:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic tests
+        run: cd iOS/MeetingCore && swift test 2>&1 | tail -40
+        shell: bash -eo pipefail {0}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/meeting-engine
+            ~/Library/Application Support/FluidAudio
+          key: models-1
+      - name: Build engine
+        run: |
+          cd iOS/MeetingEngine
+          swift build -c release > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -30 | while read -r l; do echo "::error::$l"; done; exit 1; }
+      - name: Transcribe spoken test texts
+        run: |
+          python3 iOS/scripts/make-test-audio.py out 01-alltag 03-deutsch-englisch 05-dialog
+          for t in 01-alltag 03-deutsch-englisch 05-dialog; do
+            iOS/MeetingEngine/.build/release/engine-check out/$t.wav > out/$t.md 2> out/$t.log || { echo "::error::$t: $(tail -c 600 out/$t.log | tr '\n' ' ')"; exit 1; }
+            python3 tests/compare.py tests/texte/$t.txt out/$t.md > out/$t.wer
+            echo "::notice title=$t::$(head -1 out/$t.wer) | $(tr '\n' ' ' < out/$t.log | tail -c 300)"
+          done
+          echo "::notice title=dialog::$(tail -n +5 out/05-dialog.md | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: engine, path: out }
