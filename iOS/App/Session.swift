@@ -137,6 +137,9 @@ final class Session {
         updateActivity()
     }
 
+    /// After a call the app may have slept through the "microphone is free" message.
+    func recover() { if state == .recording, interrupted { capture?.restart() } }
+
     /// Stop by hand: recording goes on for a few seconds in which "Keep recording" takes it back.
     func requestStop() {
         guard state != .idle, stopAt == nil else { return }

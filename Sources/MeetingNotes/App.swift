@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for md in rec.recent where !FileManager.default.fileExists(atPath: VaultMirror.noteURL(for: md).path) {
             VaultMirror.write(md)   // meetings from before the vault mirror existed
         }
+        PhoneSync.start()
         MeetingContext.shared.requestCalendar()
         if rec.recent.map(rec.autoTitle).contains(where: { !rec.recent.contains($0) }) { rec.refresh() }   // titles that arrived while the app was closed
         // a call app took the microphone → offer to record (pill + notification), once per call

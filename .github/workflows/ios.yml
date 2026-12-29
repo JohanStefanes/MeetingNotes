@@ -1,7 +1,7 @@
 name: iOS
 on:
   push:
-    paths: ["iOS/**", ".github/workflows/ios.yml"]
+    paths: ["iOS/**", "Sources/**", "Package.swift", ".github/workflows/ios.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -73,3 +73,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: app, path: "iOS/shots\niOS/*.log" }
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -9 | while read -r l; do echo "::error::$l"; done; exit 1; }

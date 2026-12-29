@@ -26,6 +26,7 @@ struct MeetingNotesApp: App {
         .onChange(of: phase, initial: true) { _, p in
             Session.shared.setVisible(p == .active)
             guard p == .active else { return }
+            Session.shared.recover()
             Library.shared.refresh()
             Session.shared.resumeJobs()
             CloudSync.shared.start()

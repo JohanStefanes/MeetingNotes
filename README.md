@@ -13,6 +13,7 @@ Eine macOS-Menüleisten-App, die Meetings mitschreibt, ohne dass Audio den Mac v
 - **Fragen und Rezepte** (aus Natively): während der Aufnahme „Was habe ich verpasst?“, „Fragen vorschlagen“, „Was könnte ich sagen?“, „Begriff erklären“; jederzeit TL;DR, eigene To-dos, Follow-up-Mail, Entscheidungshilfe, Tickets und freie Fragen zum Meeting. Eigene Buttons legst du in den Einstellungen an („Name: Anweisung“, eine Zeile pro Button). Läuft über dasselbe Modell wie die Zusammenfassung.
 - **Kalender** (EventKit): Titel und Teilnehmer aus dem aktuellen Termin, Hinweis „Meeting aufnehmen?“, wenn ein Call das Mikrofon nutzt, und automatischer Stopp nach dem Call.
 - **Eigenes Wörterbuch** für Namen und Fachbegriffe, Volltextsuche, Projekte als Ordner.
+- **iPhone-App** für Gespräche vor Ort, mit Abgleich über iCloud Drive: [iOS/README.md](iOS/README.md).
 - **Claude-Anbindung**: ein MCP-Server zum Suchen, Lesen und Bearbeiten von Meetings und To-dos, mit Widgets für Claude Desktop. Optional ein Spiegel in einen Obsidian-Vault.
 
 Meetings werden als Markdown in `~/Meetings` gespeichert, das Audio als m4a in `~/Meetings/audio`.
@@ -68,6 +69,7 @@ Datenschutz: Aufnahme, Transkription und Sprechererkennung laufen lokal. Was Cla
 | `Resources/summarize.py` | Zusammenfassung (Ollama / Claude) |
 | `Resources/mcp_server.py`, `widget.html` | MCP-Server und Widgets |
 | `Resources/meeting` | Aufnahme- und Transkriptions-Skript |
+| `iOS/` | iPhone-App und `MeetingCore` (Dateiformat und Abgleich, auch von der Mac-App genutzt) |
 | `tests/` | Vorlesetexte und Vergleichsskripte |
 
 Die Python-Skripte haben Selbsttests: `python Resources/engine.py --selftest` (ebenso `diarize.py`, `summarize.py`).

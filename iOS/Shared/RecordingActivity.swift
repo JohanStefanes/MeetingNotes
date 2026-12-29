@@ -39,7 +39,8 @@ struct StopRecordingIntent: LiveActivityIntent {
     }
 }
 
-struct PauseRecordingIntent: LiveActivityIntent {
+/// Also an AudioRecordingIntent: only that may switch the microphone back on while the iPhone is locked.
+struct PauseRecordingIntent: AudioRecordingIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Pause or Resume Recording"
 
     @MainActor func perform() async throws -> some IntentResult {

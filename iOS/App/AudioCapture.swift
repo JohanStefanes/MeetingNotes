@@ -77,7 +77,7 @@ final class AudioCapture {
         if type == .began { onInterrupted(true) } else { restart() }
     }
 
-    private func restart() {
+    func restart() {
         guard wanted else { return }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
