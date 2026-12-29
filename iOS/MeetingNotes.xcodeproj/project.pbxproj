@@ -1,0 +1,527 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		4D4E00000000000000000001 /* bfMeetingCore */ = {
+			isa = PBXBuildFile;
+			productRef = 4D4E00000000000000000002;
+		};
+		4D4E00000000000000000003 /* bfMeetingEngine */ = {
+			isa = PBXBuildFile;
+			productRef = 4D4E00000000000000000004;
+		};
+		4D4E00000000000000000005 /* bfW */ = {
+			isa = PBXBuildFile;
+			fileRef = 4D4E00000000000000000006;
+			settings = {
+				"ATTRIBUTES" = (
+				"RemoveHeadersOnCopy",
+			);
+			};
+		};
+		4D4E00000000000000000007 /* proxW */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4D4E00000000000000000008;
+			proxyType = 1;
+			remoteGlobalIDString = 4D4E00000000000000000009;
+			remoteInfo = "MeetingNotesWidget";
+		};
+		4D4E0000000000000000000A /* proxA */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4D4E00000000000000000008;
+			proxyType = 1;
+			remoteGlobalIDString = 4D4E0000000000000000000B;
+			remoteInfo = "MeetingNotes";
+		};
+		4D4E0000000000000000000C /* embed */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4D4E00000000000000000005,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E0000000000000000000D /* fApp */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.xml";
+			path = "App-Info.plist";
+			sourceTree = "<group>";
+		};
+		4D4E0000000000000000000E /* fWid */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.xml";
+			path = "Widget-Info.plist";
+			sourceTree = "<group>";
+		};
+		4D4E0000000000000000000F /* fEnt */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.plist.entitlements";
+			path = "App.entitlements";
+			sourceTree = "<group>";
+		};
+		4D4E00000000000000000010 /* pApp */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "MeetingNotes.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		4D4E00000000000000000006 /* pWid */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "MeetingNotesWidget.appex";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		4D4E00000000000000000011 /* pTst */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			includeInIndex = 0;
+			path = "MeetingNotesTests.xctest";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		4D4E00000000000000000012 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "App";
+			sourceTree = "<group>";
+		};
+		4D4E00000000000000000013 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Shared";
+			sourceTree = "<group>";
+		};
+		4D4E00000000000000000014 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Widget";
+			sourceTree = "<group>";
+		};
+		4D4E00000000000000000015 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Tests";
+			sourceTree = "<group>";
+		};
+		4D4E00000000000000000016 /* aF */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D4E00000000000000000001,
+				4D4E00000000000000000003,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000017 /* wF */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000018 /* tF */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000019 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				4D4E0000000000000000000D,
+				4D4E0000000000000000000E,
+				4D4E0000000000000000000F,
+			);
+			path = "Config";
+			sourceTree = "<group>";
+		};
+		4D4E0000000000000000001A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4D4E00000000000000000010,
+				4D4E00000000000000000006,
+				4D4E00000000000000000011,
+			);
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		4D4E0000000000000000001B /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				4D4E00000000000000000012,
+				4D4E00000000000000000013,
+				4D4E00000000000000000014,
+				4D4E00000000000000000015,
+				4D4E00000000000000000019,
+				4D4E0000000000000000001A,
+			);
+			sourceTree = "<group>";
+		};
+		4D4E0000000000000000000B /* tApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D4E0000000000000000001C;
+			buildPhases = (
+				4D4E0000000000000000001D,
+				4D4E00000000000000000016,
+				4D4E0000000000000000001E,
+				4D4E0000000000000000000C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4D4E0000000000000000001F,
+			);
+			fileSystemSynchronizedGroups = (
+				4D4E00000000000000000012,
+				4D4E00000000000000000013,
+			);
+			name = "MeetingNotes";
+			packageProductDependencies = (
+				4D4E00000000000000000002,
+				4D4E00000000000000000004,
+			);
+			productName = "MeetingNotes";
+			productReference = 4D4E00000000000000000010;
+			productType = "com.apple.product-type.application";
+		};
+		4D4E00000000000000000009 /* tWid */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D4E00000000000000000020;
+			buildPhases = (
+				4D4E00000000000000000021,
+				4D4E00000000000000000017,
+				4D4E00000000000000000022,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4D4E00000000000000000014,
+				4D4E00000000000000000013,
+			);
+			name = "MeetingNotesWidget";
+			packageProductDependencies = (
+			);
+			productName = "MeetingNotesWidget";
+			productReference = 4D4E00000000000000000006;
+			productType = "com.apple.product-type.app-extension";
+		};
+		4D4E00000000000000000023 /* tTst */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D4E00000000000000000024;
+			buildPhases = (
+				4D4E00000000000000000025,
+				4D4E00000000000000000018,
+				4D4E00000000000000000026,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4D4E00000000000000000027,
+			);
+			fileSystemSynchronizedGroups = (
+				4D4E00000000000000000015,
+			);
+			name = "MeetingNotesTests";
+			packageProductDependencies = (
+			);
+			productName = "MeetingNotesTests";
+			productReference = 4D4E00000000000000000011;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		4D4E00000000000000000008 /* proj */ = {
+			isa = PBXProject;
+			attributes = {
+				"BuildIndependentTargetsInParallel" = 1;
+				"LastUpgradeCheck" = "2710";
+			};
+			buildConfigurationList = 4D4E00000000000000000028;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = "en";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"en",
+				"Base",
+			);
+			mainGroup = 4D4E0000000000000000001B;
+			packageReferences = (
+				4D4E00000000000000000029,
+				4D4E0000000000000000002A,
+			);
+			productRefGroup = 4D4E0000000000000000001A;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4D4E0000000000000000000B,
+				4D4E00000000000000000009,
+				4D4E00000000000000000023,
+			);
+		};
+		4D4E0000000000000000001E /* aR */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000022 /* wR */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000026 /* tR */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E0000000000000000001D /* aS */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000021 /* wS */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E00000000000000000025 /* tS */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D4E0000000000000000001F /* tdepW */ = {
+			isa = PBXTargetDependency;
+			target = 4D4E00000000000000000009;
+			targetProxy = 4D4E00000000000000000007;
+		};
+		4D4E00000000000000000027 /* tdepA */ = {
+			isa = PBXTargetDependency;
+			target = 4D4E0000000000000000000B;
+			targetProxy = 4D4E0000000000000000000A;
+		};
+		4D4E0000000000000000002B /* tAppDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile";
+				"INFOPLIST_FILE" = "Config/App-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/App.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "MeetingNotes";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = YES;
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+			);
+			};
+			name = "Debug";
+		};
+		4D4E0000000000000000002C /* tAppRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile";
+				"INFOPLIST_FILE" = "Config/App-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/App.entitlements";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "MeetingNotes";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = YES;
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+			);
+			};
+			name = "Release";
+		};
+		4D4E0000000000000000002D /* tWidDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile.widget";
+				"INFOPLIST_FILE" = "Config/Widget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "MeetingNotes";
+				"SKIP_INSTALL" = YES;
+				"APPLICATION_EXTENSION_API_ONLY" = YES;
+				"LD_RUNPATH_SEARCH_PATHS" = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = "Debug";
+		};
+		4D4E0000000000000000002E /* tWidRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile.widget";
+				"INFOPLIST_FILE" = "Config/Widget-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "MeetingNotes";
+				"SKIP_INSTALL" = YES;
+				"APPLICATION_EXTENSION_API_ONLY" = YES;
+				"LD_RUNPATH_SEARCH_PATHS" = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = "Release";
+		};
+		4D4E0000000000000000002F /* tTstDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile.tests";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/MeetingNotes.app/MeetingNotes";
+			};
+			name = "Debug";
+		};
+		4D4E00000000000000000030 /* tTstRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"GENERATE_INFOPLIST_FILE" = YES;
+				"CODE_SIGN_STYLE" = "Automatic";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SWIFT_EMIT_LOC_STRINGS" = YES;
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.johankoller.MeetingNotes.mobile.tests";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/MeetingNotes.app/MeetingNotes";
+			};
+			name = "Release";
+		};
+		4D4E00000000000000000031 /* projDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"CLANG_ENABLE_MODULES" = YES;
+				"ENABLE_USER_SCRIPT_SANDBOXING" = YES;
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = YES;
+				"ONLY_ACTIVE_ARCH" = YES;
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+			};
+			name = "Debug";
+		};
+		4D4E00000000000000000032 /* projRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"SDKROOT" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"CLANG_ENABLE_MODULES" = YES;
+				"ENABLE_USER_SCRIPT_SANDBOXING" = YES;
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"VALIDATE_PRODUCT" = YES;
+			};
+			name = "Release";
+		};
+		4D4E0000000000000000001C /* tAppL */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D4E0000000000000000002B,
+				4D4E0000000000000000002C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		4D4E00000000000000000020 /* tWidL */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D4E0000000000000000002D,
+				4D4E0000000000000000002E,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		4D4E00000000000000000024 /* tTstL */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D4E0000000000000000002F,
+				4D4E00000000000000000030,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		4D4E00000000000000000028 /* projL */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D4E00000000000000000031,
+				4D4E00000000000000000032,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		4D4E00000000000000000029 /* pkMeetingCore */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "MeetingCore";
+		};
+		4D4E0000000000000000002A /* pkMeetingEngine */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "MeetingEngine";
+		};
+		4D4E00000000000000000002 /* depMeetingCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "MeetingCore";
+		};
+		4D4E00000000000000000004 /* depMeetingEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = "MeetingEngine";
+		};
+	};
+	rootObject = 4D4E00000000000000000008;
+}

@@ -39,3 +39,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: engine, path: out }
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          cd iOS
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for v in json.load(sys.stdin)["devices"].values() for x in v if x["name"].startswith("iPhone")]; print(next((x for x in d if "Pro" in x["name"]), d[0])["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcodebuild test -project MeetingNotes.xcodeproj -scheme MeetingNotes -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > build.log 2>&1 || {
+            { grep -E "(error:|✘|Fatal)" build.log || tail -15 build.log; } | sort -u | head -9 | while read -r l; do echo "::error::${l/$PWD\//}"; done
+            exit 1; }
+          echo "::notice title=tests::$(grep -E 'Test run with|TEST SUCCEEDED' build.log | tr '\n' ' ')"
+      - name: Release build for the iPhone
+        run: |
+          cd iOS
+          xcodebuild build -project MeetingNotes.xcodeproj -scheme MeetingNotes -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > device.log 2>&1 || {
+            grep -E "error:" device.log | sort -u | head -9 | while read -r l; do echo "::error::${l/$PWD\//}"; done; exit 1; }
+      - name: Screenshots
+        run: |
+          cd iOS && mkdir -p shots
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MeetingNotes.app
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100
+          for s in onboarding list summary transcript ask live settings; do
+            xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo $s
+            sleep 6; xcrun simctl io "$UDID" screenshot shots/$s.png
+          done
+          xcrun simctl ui "$UDID" appearance dark; xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo summary; sleep 6
+          xcrun simctl io "$UDID" screenshot shots/summary-dark.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app, path: "iOS/shots\niOS/*.log" }

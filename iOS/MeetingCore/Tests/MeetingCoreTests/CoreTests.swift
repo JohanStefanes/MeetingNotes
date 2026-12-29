@@ -218,11 +218,6 @@ import Testing
         #expect(Summary.system(.en).contains("Schreibe auf Englisch. Knapp") && !Summary.system(.en).contains("Schreibe auf Deutsch"))
     }
 
-    @Test func chunks() {
-        #expect(Summary.chunks("aaaaaa\nbbbbbb\nc", size: 10) == ["aaaaaa", "bbbbbb\nc"])
-        #expect(Summary.chunks("", size: 10) == [])
-    }
-
     @Test func claudeRequest() throws {
         let r = try Claude(key: " k \n").request("S", "U", schema: true)
         let body = try JSONSerialization.jsonObject(with: r.httpBody!) as! [String: Any]

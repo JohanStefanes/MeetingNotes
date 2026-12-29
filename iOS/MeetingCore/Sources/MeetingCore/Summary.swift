@@ -54,23 +54,6 @@ public struct Summary: Codable, Equatable, Sendable {
         "Meeting: \(title)\n\n<transkript>\n\(transcript)\n</transkript>" + (notes.trimmed.isEmpty ? "" : "\n\n<notizen>\n\(notes)\n</notizen>")
     }
 
-    public static func mergePrompt(title: String, parts: [Summary]) -> String {
-        let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let json = parts.compactMap { try? String(decoding: enc.encode($0), as: UTF8.self) }
-        return "Meeting: \(title)\n\nDas Meeting war zu lang für einen Durchgang. Hier sind die Zusammenfassungen seiner Abschnitte, in zeitlicher Reihenfolge, als JSON. Führe sie zu einer Zusammenfassung des ganzen Meetings zusammen: Doppeltes nur einmal, Zeitstempel unverändert übernehmen, nichts Neues hinzufügen. summary beschreibt das ganze Meeting, nicht nur den Anfang.\n\n"
-            + json.map { "<abschnitt>\n\($0)\n</abschnitt>" }.joined(separator: "\n\n")
-    }
-
-    /// Transcript → parts of whole lines, each at most about `size` characters.
-    public static func chunks(_ transcript: String, size: Int) -> [String] {
-        var out = [""]
-        for line in transcript.components(separatedBy: "\n") {
-            if !out[out.count - 1].isEmpty, out[out.count - 1].count + line.count > size { out.append("") }
-            out[out.count - 1] += line + "\n"
-        }
-        return out.map(\.trimmed).filter { !$0.isEmpty }
-    }
-
     /// JSON schema for structured outputs.
     static let schema: [String: any Sendable] = {
         let string: [String: any Sendable] = ["type": "string"]
