@@ -41,6 +41,7 @@ jobs:
         if: always()
         with: { name: engine, path: out }
   app:
+    if: ${{ !contains(github.event.head_commit.message, '[testflight]') }}   # the upload gets the one Mac for itself
     runs-on: xcode-27
     permissions:
       contents: write   # only for the screenshots
@@ -92,9 +93,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
-  # TestFlight: on main, by hand, or for a commit whose message contains [testflight]. First run appstore.yml once.
+  # TestFlight: by hand or for a commit whose message contains [testflight]. First run appstore.yml once.
   testflight:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     runs-on: xcode-27
     timeout-minutes: 60
     env:

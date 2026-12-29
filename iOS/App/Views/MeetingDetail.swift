@@ -174,7 +174,8 @@ struct MeetingDetail: View {
         Menu {
             ForEach(m.attendees.filter { !m.speakers.contains($0) }, id: \.self) { a in Button(a) { library.renameSpeaker(s, to: a, in: id) } }
             Button("Rename…", systemImage: "pencil") { newName = s.hasPrefix("Sprecher ") ? "" : s; speaker = s }
-        } label: { Text(shownSpeaker(s)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary) }
+        } label: { Text(shownSpeaker(s)).font(.subheadline.weight(.semibold)) }
+            .tint(.primary)
     }
 }
 

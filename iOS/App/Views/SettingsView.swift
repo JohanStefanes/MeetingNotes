@@ -54,6 +54,7 @@ struct SettingsView: View {
                 } footer: { Text("Names recordings after the event, suggests its people as speakers and reminds you when it starts.") }
                 Section { NavigationLink("Licences") { Licences() } }
             }
+            .scrollContentBackground(.hidden).background(Theme.canvas)
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
@@ -65,7 +66,7 @@ struct SettingsView: View {
 struct LanguagePicker: View {
     @Binding var language: String
     var body: some View {
-        Picker("Main language", selection: $language) { Text("German and Swiss German").tag("de"); Text("English").tag("en"); Text("Portuguese").tag("pt") }
+        Picker("Main language", selection: $language) { Text("German (also Swiss)").tag("de"); Text("English").tag("en"); Text("Portuguese").tag("pt") }
     }
 }
 
@@ -166,7 +167,8 @@ struct Onboarding: View {
                         Text("Put the iPhone on the table").font(.system(.title, design: .serif))
                         Text("MeetingNotes writes down who said what. Speech recognition runs on this iPhone and works offline.").foregroundStyle(Theme.muted)
                     }
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .padding(.vertical, 8)   // inside the row: its rounded corners would clip the text
+                    .listRowBackground(Color.clear)
                 }
                 Section { TextField("Your first name", text: $meName).textContentType(.givenName); LanguagePicker(language: $language) }
                 Section {
@@ -178,6 +180,7 @@ struct Onboarding: View {
                             _ = try? await ModelStore.shared.load()
                         }
                     }
+                    .font(.headline).frame(maxWidth: .infinity).listRowBackground(Theme.beige).foregroundStyle(.primary)
                 } footer: { Text("Downloads the speech models once, about 700 MB, so Wi-Fi is best. You can record right away; the text follows when they are ready.") }
             }
             .scrollContentBackground(.hidden).background(Theme.canvas)
