@@ -47,6 +47,8 @@ def register():
     if not apps:
         sys.exit("::error title=App record::missing. Create the app in App Store Connect, then run this job again.")
     print("::notice title=App record::found")
+    for b in call("GET", f"builds?filter[app]={apps[0]['id']}&sort=-uploadedDate&limit=1"):
+        print(f"::notice title=Newest build::{b['attributes']['version']} {b['attributes']['processingState']}")
     try:
         testers(apps[0]["id"])
     except RuntimeError as e:   # can also be done by hand in App Store Connect
