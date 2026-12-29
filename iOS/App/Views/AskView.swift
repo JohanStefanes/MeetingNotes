@@ -4,7 +4,8 @@ import SwiftUI
 /// Questions about a running or finished meeting.
 struct AskView: View {
     let id: String, title: String, lines: [Line], notes: String, recipes: [Recipe]
-    @State private var question = "", settings = false
+    @State private var question = ""
+    @State private var settings = false
     private let assistant = Assistant.shared
 
     var body: some View {

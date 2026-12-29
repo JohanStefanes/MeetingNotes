@@ -14,7 +14,8 @@ struct SettingsView: View {
     @AppStorage("calendar") private var calendar = false
     @AppStorage("icloud") private var icloud = true
     @AppStorage("customButtons") private var buttons = ""
-    @State private var key = "", dictionary = ""
+    @State private var key = ""
+    @State private var dictionary = ""
 
     var body: some View {
         NavigationStack {
@@ -107,7 +108,8 @@ struct VoiceSample: View {
     @State private var level: Float = 0
     @State private var seconds = 0.0
     @State private var message = ""
-    @State private var working = false, saved = Prefs.voice != nil
+    @State private var working = false
+    @State private var saved = Prefs.voice != nil
     private static let length = 20.0
     private static let text = "This morning I packed my bag, checked the calendar and walked to the station. The train was a little late, so I had time for a coffee and a look at the news. Later we will talk about the plan for next week, who takes which part, and what still has to be decided before Friday."
 

@@ -25,7 +25,8 @@ final class Session {
     private(set) var state = State.idle
     private(set) var job: Job?                       // the running recording
     private(set) var stages: [String: Stage] = [:]   // work still going on, by meeting
-    private(set) var partial = "", speaking = false
+    private(set) var partial = ""
+    private(set) var speaking = false
     private(set) var levels = [Float](repeating: 0, count: 40)
     private(set) var interrupted = false
     private(set) var stopAt: Date?                   // a stop by hand is pending until then

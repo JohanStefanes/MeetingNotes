@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   engine:
+    needs: app   # one Mac at a time: the quick check first
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -50,14 +51,14 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for v in json.load(sys.stdin)["devices"].values() for x in v if x["name"].startswith("iPhone")]; print(next((x for x in d if "Pro" in x["name"]), d[0])["udid"])')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test -project MeetingNotes.xcodeproj -scheme MeetingNotes -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > build.log 2>&1 || {
-            { grep -E "(error:|✘|Fatal)" build.log || tail -15 build.log; } | sort -u | head -9 | while read -r l; do echo "::error::${l/$PWD\//}"; done
+            { grep -E "(^/.*error:|^error:|xcodebuild: error|✘|Fatal)" build.log || tail -15 build.log; } | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'
             exit 1; }
           echo "::notice title=tests::$(grep -E 'Test run with|TEST SUCCEEDED' build.log | tr '\n' ' ')"
       - name: Release build for the iPhone
         run: |
           cd iOS
           xcodebuild build -project MeetingNotes.xcodeproj -scheme MeetingNotes -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > device.log 2>&1 || {
-            grep -E "error:" device.log | sort -u | head -9 | while read -r l; do echo "::error::${l/$PWD\//}"; done; exit 1; }
+            grep -E "^/.*error:|^error:" device.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
       - name: Screenshots
         run: |
           cd iOS && mkdir -p shots
@@ -70,16 +71,20 @@ jobs:
           done
           xcrun simctl ui "$UDID" appearance dark; xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo summary; sleep 6
           xcrun simctl io "$UDID" screenshot shots/summary-dark.png
+          for f in shots/*.png; do   # small copies that can be read through the API
+            sips -Z 720 -s format jpeg -s formatOptions 35 "$f" --out /tmp/s.jpg > /dev/null; echo "::notice title=$(basename "$f" .png)::$(base64 -i /tmp/s.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: app, path: "iOS/shots\niOS/*.log" }
   mac:
+    needs: app
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: |
-          swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -9 | while read -r l; do echo "::error::$l"; done; exit 1; }
+          swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
   # TestFlight: on main, by hand, or for a commit whose message contains [testflight]. Needs the secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY.
   appstore:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')

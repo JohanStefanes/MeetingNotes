@@ -7,8 +7,14 @@ struct MeetingDetail: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab: Tab?
     @State private var player = Player()
-    @State private var renaming = false, newTitle = "", newProject = "", addingProject = false, deleting = false, settings = false
-    @State private var speaker: String?, newName = ""
+    @State private var renaming = false
+    @State private var newTitle = ""
+    @State private var newProject = ""
+    @State private var addingProject = false
+    @State private var deleting = false
+    @State private var settings = false
+    @State private var speaker: String?
+    @State private var newName = ""
     @State private var people: Int?
     enum Tab: String, CaseIterable { case summary = "Summary", transcript = "Transcript", notes = "Notes", ask = "Ask" }
 

@@ -6,8 +6,11 @@ struct MeetingList: View {
     private let library = Library.shared, session = Session.shared
     @AppStorage("onboarded") private var onboarded = false
     @State private var path: [String] = []
-    @State private var query = "", project = ""
-    @State private var live = false, settings = false, importing = false
+    @State private var query = ""
+    @State private var project = ""
+    @State private var live = false
+    @State private var settings = false
+    @State private var importing = false
     @State private var deleting: Meeting?
 
     private var shown: [Meeting] { library.meetings.filter { (project.isEmpty || $0.project == project) && (query.isEmpty || $0.matches(query)) } }

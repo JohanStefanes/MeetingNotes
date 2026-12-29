@@ -90,7 +90,8 @@ final class CloudSync {
     private(set) var status = ""
     @ObservationIgnored private var query: NSMetadataQuery?
     @ObservationIgnored private var pending: Task<Void, Never>?
-    @ObservationIgnored private var running = false, again = false
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var again = false
 
     func start() {
         Library.shared.onChange = { [weak self] in self?.soon() }
