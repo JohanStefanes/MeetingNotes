@@ -13,6 +13,8 @@ meeting files as the Mac app. iPhone 15 Pro or newer recommended, iOS 26 or late
 
 Without a Mac: a commit message containing `[testflight]` uploads a build from GitHub Actions. It needs the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`
 and `ASC_KEY` (App Store Connect team key, role Admin) and an app record; `appstore.yml` checks both.
+iCloud sync is only in the build once the container `iCloud.com.johankoller.MeetingNotes.mobile` exists and is assigned to the app ID
+(developer.apple.com › Identifiers); Apple's API can't create it.
 
 ## How it works
 
