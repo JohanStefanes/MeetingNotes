@@ -1,0 +1,22 @@
+name: App Store Connect
+# Registers the app IDs and the test group once; the upload itself is in ios.yml.
+on:
+  push:
+    paths: [".github/workflows/appstore.yml", "iOS/scripts/appstore.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.ASC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY; do [ -n "${!s}" ] || { echo "::error title=TestFlight::secret $s is missing"; missing=1; }; done; [ -z "$missing" ]
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pyjwt cryptography
+          /tmp/v/bin/python iOS/scripts/appstore.py register 2> err.log || { echo "::error::$(tail -1 err.log)"; exit 1; }

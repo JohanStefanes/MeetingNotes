@@ -40,6 +40,7 @@ struct SettingsView: View {
     @AppStorage("calendarReminder") private var calendarReminder = true
     @State private var calendarConnected = MeetingContext.shared.calendarConnected
     @AppStorage("vault") private var vault = true
+    @AppStorage("phoneSync") private var phoneSync = true
     @AppStorage("customButtons") private var customButtons = ""
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var devices: [String] = []
@@ -136,6 +137,12 @@ struct SettingsView: View {
                 LabeledContent("Stimmprobe") {
                     Button(VoiceEnroll.exists ? "Neu aufnehmen …" : "Aufnehmen …") { VoiceWindow.shared.show() }
                 }
+            }
+            Section {
+                Toggle("Mit dem iPhone abgleichen", isOn: $phoneSync)
+            } footer: {
+                Text(PhoneSync.isAvailable ? "Text, Notizen und Fotos über iCloud Drive. Audio bleibt auf dem Gerät, das aufgenommen hat."
+                                           : "Startet von selbst, sobald die iPhone-App mit deiner Apple-ID läuft.")
             }
             Section("Speicherort") {
                 LabeledContent("Meetings") {

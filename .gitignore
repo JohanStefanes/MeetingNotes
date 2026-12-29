@@ -6,3 +6,6 @@ __pycache__/
 .swiftpm/
 *.wav
 *.m4a
+xcuserdata/
+.cache/
+iOS/build/

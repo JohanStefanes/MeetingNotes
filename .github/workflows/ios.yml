@@ -1,0 +1,110 @@
+name: iOS
+on:
+  push:
+    paths: ["iOS/**", "Sources/**", "Package.swift", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  engine:
+    if: ${{ !contains(github.event.head_commit.message, '[testflight]') }}   # few Macs are free: the upload goes first
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic tests
+        run: cd iOS/MeetingCore && swift test 2>&1 | tail -40
+        shell: bash -eo pipefail {0}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/meeting-engine
+            ~/Library/Application Support/FluidAudio
+          key: models-1
+      - name: Build engine
+        run: |
+          cd iOS/MeetingEngine
+          swift build -c release > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -30 | while read -r l; do echo "::error::$l"; done; exit 1; }
+      - name: Transcribe spoken test texts
+        run: |
+          python3 iOS/scripts/make-test-audio.py out 01-alltag 03-deutsch-englisch 05-dialog
+          for t in 01-alltag 03-deutsch-englisch 05-dialog; do
+            iOS/MeetingEngine/.build/release/engine-check out/$t.wav > out/$t.md 2> out/$t.log || { echo "::error::$t: $(tail -c 600 out/$t.log | tr '\n' ' ')"; exit 1; }
+            python3 tests/compare.py tests/texte/$t.txt out/$t.md > out/$t.wer
+            echo "::notice title=$t::$(head -1 out/$t.wer) | $(tr '\n' ' ' < out/$t.log | tail -c 300)"
+          done
+          echo "::notice title=dialog::$(tail -n +5 out/05-dialog.md | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: engine, path: out }
+  app:
+    if: ${{ !contains(github.event.head_commit.message, '[testflight]') }}   # few Macs are free: the upload goes first
+    runs-on: macos-26
+    permissions:
+      contents: write   # only for the screenshots
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build and test
+        run: |
+          cd iOS
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for v in json.load(sys.stdin)["devices"].values() for x in v if x["name"].startswith("iPhone")]; print(next((x for x in d if "Pro" in x["name"]), d[0])["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcodebuild test -project MeetingNotes.xcodeproj -scheme MeetingNotes -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > build.log 2>&1 || {
+            { grep -E "(^/.*error:|^error:|xcodebuild: error|✘|Fatal)" build.log || tail -15 build.log; } | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'
+            exit 1; }
+          echo "::notice title=tests::$(grep -E 'Test run with|TEST SUCCEEDED' build.log | tr '\n' ' ')"
+      - name: Release build for the iPhone
+        run: |
+          cd iOS
+          xcodebuild build -project MeetingNotes.xcodeproj -scheme MeetingNotes -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation > device.log 2>&1 || {
+            grep -E "^/.*error:|^error:" device.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
+      - name: Screenshots
+        run: |
+          cd iOS && mkdir -p shots
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MeetingNotes.app
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100
+          for s in onboarding list summary transcript ask live settings; do
+            xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo $s
+            sleep 6; xcrun simctl io "$UDID" screenshot shots/$s.png
+          done
+          xcrun simctl ui "$UDID" appearance dark; xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo summary; sleep 6
+          xcrun simctl io "$UDID" screenshot shots/summary-dark.png
+          mkdir -p screenshots
+          for f in shots/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out "screenshots/$(basename "$f" .png).jpg" > /dev/null; done
+      - name: Update the screenshots in the repository
+        if: contains(github.event.head_commit.message, '[screenshots]')
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add iOS/screenshots && git commit -m "Update iPhone screenshots [skip ci]" && git pull --no-rebase --no-edit origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app, path: "iOS/shots\niOS/*.log" }
+  mac:
+    if: ${{ !contains(github.event.head_commit.message, '[testflight]') }}   # few Macs are free: the upload goes first
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
+  # TestFlight: by hand or for a commit whose message contains [testflight]. First run appstore.yml once.
+  testflight:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.ASC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pyjwt cryptography
+          TEAM=$(/tmp/v/bin/python iOS/scripts/appstore.py team); echo "::add-mask::$TEAM"; export TEAM
+          PYTHON=/tmp/v/bin/python iOS/scripts/testflight.sh "${{ github.run_number }}"
