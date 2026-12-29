@@ -49,6 +49,12 @@ def register():
     print("::notice title=App record::found")
     for b in call("GET", f"builds?filter[app]={apps[0]['id']}&sort=-uploadedDate&limit=1"):
         print(f"::notice title=Newest build::{b['attributes']['version']} {b['attributes']['processingState']}")
+    try:   # an upload Apple refused never becomes a build; the reason is only here and in a mail
+        for u in call("GET", f"apps/{apps[0]['id']}/buildUploads?limit=3"):
+            a = u["attributes"]
+            print(f"::notice title=Upload {a.get('cfBundleVersion')}::{json.dumps(a.get('state'))[:1500]}")
+    except RuntimeError as e:
+        print(f"::warning title=Uploads::{e}")
     try:
         testers(apps[0]["id"])
     except RuntimeError as e:   # can also be done by hand in App Store Connect
