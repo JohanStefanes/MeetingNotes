@@ -42,9 +42,12 @@ jobs:
         with: { name: engine, path: out }
   app:
     runs-on: xcode-27
+    permissions:
+      contents: write   # only for the screenshots
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: Build and test
         run: |
           cd iOS
@@ -71,9 +74,13 @@ jobs:
           done
           xcrun simctl ui "$UDID" appearance dark; xcrun simctl launch --terminate-running-process "$UDID" com.johankoller.MeetingNotes.mobile -demo summary; sleep 6
           xcrun simctl io "$UDID" screenshot shots/summary-dark.png
-          for f in shots/*.png; do   # small copies that can be read through the API
-            sips -Z 720 -s format jpeg -s formatOptions 35 "$f" --out /tmp/s.jpg > /dev/null; echo "::notice title=$(basename "$f" .png)::$(base64 -i /tmp/s.jpg | tr -d '\n')"
-          done
+          mkdir -p screenshots
+          for f in shots/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out "screenshots/$(basename "$f" .png).jpg" > /dev/null; done
+      - name: Update the screenshots in the repository
+        if: contains(github.event.head_commit.message, '[screenshots]')
+        run: |
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add iOS/screenshots && git commit -m "Update iPhone screenshots [skip ci]" && git pull --no-rebase --no-edit origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: app, path: "iOS/shots\niOS/*.log" }
@@ -87,7 +94,6 @@ jobs:
           swift build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed "s|$PWD/||" | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error::/'; exit 1; }
   # TestFlight: on main, by hand, or for a commit whose message contains [testflight]. First run appstore.yml once.
   testflight:
-    needs: app
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     runs-on: xcode-27
     timeout-minutes: 60

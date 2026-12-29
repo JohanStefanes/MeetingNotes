@@ -3,11 +3,16 @@
 Records in-person meetings, transcribes them on the phone and works out who said what. English interface, same
 meeting files as the Mac app. iPhone 15 Pro or newer recommended, iOS 26 or later.
 
+<img src="screenshots/list.jpg" width="24%"> <img src="screenshots/live.jpg" width="24%"> <img src="screenshots/summary.jpg" width="24%"> <img src="screenshots/transcript.jpg" width="24%">
+
 ## Install
 
 1. Open `iOS/MeetingNotes.xcodeproj` in an Xcode that supports the iPhone's iOS version.
 2. Targets *MeetingNotes* and *MeetingNotesWidget* › Signing & Capabilities: choose your team.
 3. Select the iPhone and press Run. The first launch downloads the speech models (about 700 MB).
+
+Without a Mac: a commit message containing `[testflight]` uploads a build from GitHub Actions. It needs the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`
+and `ASC_KEY` (App Store Connect team key, role Admin) and an app record; `appstore.yml` checks both.
 
 ## How it works
 
