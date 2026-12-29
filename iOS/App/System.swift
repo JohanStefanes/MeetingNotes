@@ -125,7 +125,7 @@ final class CloudSync {
             }
         }.value
         switch result {
-        case .success(nil): status = "iCloud Drive is off. Turn it on in the iPhone's Settings."
+        case .success(nil): status = "Not connected: iCloud Drive is off on this iPhone, or this version of the app was built without it."
         case .success(let r?):
             status = r.waiting > 0 ? "Downloading \(r.waiting) files…" : "Up to date · \(Date.now.formatted(date: .omitted, time: .shortened))"
             if !r.changedLocally.isEmpty { Library.shared.refresh() }
