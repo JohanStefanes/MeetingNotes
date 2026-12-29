@@ -22,7 +22,7 @@ struct RecordingAttributes: ActivityAttributes {
 
 struct StartRecordingIntent: AudioRecordingIntent {
     static let title: LocalizedStringResource = "Start Recording"
-    static let description = IntentDescription("Records a meeting and transcribes it on this iPhone.")
+    static let description = IntentDescription("Records a meeting and writes down what is said.")
 
     @MainActor func perform() async throws -> some IntentResult {
         try await RecordingControl.start()
