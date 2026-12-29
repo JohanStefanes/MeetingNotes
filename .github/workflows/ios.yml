@@ -107,4 +107,4 @@ jobs:
       - run: |
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pyjwt cryptography
           TEAM=$(/tmp/v/bin/python iOS/scripts/appstore.py team); echo "::add-mask::$TEAM"; export TEAM
-          iOS/scripts/testflight.sh "${{ github.run_number }}"
+          PYTHON=/tmp/v/bin/python iOS/scripts/testflight.sh "${{ github.run_number }}"

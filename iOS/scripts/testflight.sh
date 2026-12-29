@@ -5,8 +5,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 KEY=$(mktemp -d)/key.p8
 trap 'rm -rf "$(dirname "$KEY")"' EXIT
-(umask 077; printf '%s\n' "$ASC_KEY" > "$KEY")
-fail() { grep -E "error:" "$1" | sort -u | head -8 | while read -r l; do echo "::$2::${l/$PWD\//}"; done; }
+# xcodebuild is strict about both: no stray spaces around the IDs, and a cleanly wrapped key
+trimmed() { tr -d '[:space:]' <<< "$1"; }
+ASC_KEY_ID=$(trimmed "$ASC_KEY_ID"); ASC_ISSUER_ID=$(trimmed "$ASC_ISSUER_ID")
+(umask 077; "${PYTHON:-python3}" - > "$KEY" <<'P'
+import os
+from cryptography.hazmat.primitives import serialization as s
+key = s.load_pem_private_key(os.environ["ASC_KEY"].strip().encode(), None)
+print(key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode(), end="")
+P
+)
+fail() { grep -iE "error:|statusCode|status code|underlying|not allowed|permission|forbidden" "$1" | sed "s/$TEAM/TEAM/g; s/[^ ]*@[^ ]*/…/g" | cut -c1-400 | sort -u | head -8 | while read -r l; do echo "::$2::${l/$PWD\//}"; done; }
 
 xcodebuild archive -project MeetingNotes.xcodeproj -scheme MeetingNotes -destination 'generic/platform=iOS' -archivePath build/MeetingNotes \
     -derivedDataPath build CURRENT_PROJECT_VERSION="$1" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO -skipMacroValidation > archive.log 2>&1 || { fail archive.log error; exit 1; }
