@@ -108,6 +108,8 @@ import Testing
         #expect(S.absorb(t3, maxSpeakers: 2).map(\.speaker) == ["A", "B", "A"])
         #expect(S.absorb(t3, maxSpeakers: 5).map(\.speaker) == ["A", "B", "F"])
         #expect(S.absorb([]) == [])
+        let short = [Turn(0, 6, "A"), Turn(6, 15, "B"), Turn(15, 21, "A"), Turn(21, 22, "C")]   // 1 s is a fragment here too
+        #expect(S.absorb(short).map(\.speaker).prefix(3) == ["A", "B", "A"] && Set(S.absorb(short).map(\.speaker)).count == 2)
     }
 
     @Test func findsMe() {

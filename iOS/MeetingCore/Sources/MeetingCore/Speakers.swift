@@ -79,7 +79,8 @@ public enum Speakers {
         for t in turns { if talk[t.speaker] == nil { order.append(t.speaker) }; talk[t.speaker, default: 0] += t.length }
         guard !talk.isEmpty else { return turns }
         let ranked = order.enumerated().sorted { (talk[$0.element]!, -$0.offset) > (talk[$1.element]!, -$1.offset) }.map(\.element)
-        let floor = max(minSpeech, minShare * talk.values.reduce(0, +))
+        let total = talk.values.reduce(0, +)
+        let floor = max(min(minSpeech, total / 10), minShare * total)   // in a short talk nobody reaches 20 s
         var keep = ranked.filter { talk[$0]! >= floor }
         if keep.isEmpty { keep = [ranked[0]] }
 
